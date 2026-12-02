@@ -1,6 +1,5 @@
-// scripts/register-tenant.sh, run for real (bash, jq, curl) against a local listener, with throwaway keys.
-// It guards what the script promises about secrets: no key in any jq argument, the tenant API key only in a
-// new mode-600 file, and every refusal made before the request, so the slug stays free.
+// Runs scripts/register-tenant.sh for real against a local listener. Guards its secret handling:
+// no key in jq argv, the tenant API key only in a new mode-600 file, and every refusal before the request.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { spawn, execFileSync } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
@@ -26,7 +25,7 @@ let dir: string, url: string, server: http.Server
 let status = 201
 let reply201: object = {}
 let requests: { auth?: string; body: string }[] = []
-let onRequest = () => {} // runs while the script waits on its request
+let onRequest = () => {}
 
 beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'register-tenant-'))
@@ -51,7 +50,7 @@ beforeAll(async () => {
       res.end(JSON.stringify(status === 201 ? reply201 : { error: 'Conflict' }))
     })
   })
-  server.listen(0, '127.0.0.1') // bind the address the script dials (DEPLOY.md § Test servers bind the address they dial)
+  server.listen(0, '127.0.0.1') // bind the address the script dials
   await once(server, 'listening')
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 })
@@ -87,7 +86,7 @@ const apnsArgs = ['--p8', '-AuthKey_TEST.p8', '--key-id', apns.keyId, '--team-id
 const fcmArgs = ['--firebase', '-sa.json']
 const redactedApns = { ...apns, signingKey: `<redacted: ${signingKey.length} chars>` }
 const redactedFcm = { ...fcm, privateKey: `<redacted: ${fcmKey.length} chars>` }
-const pemLine = (pem: string) => pem.split('\n')[1] // a PEM's first base64 line
+const pemLine = (pem: string) => pem.split('\n')[1]
 const fresh = (name: string) => { const p = path.join(dir, name); fs.rmSync(p, { force: true }); return p }
 
 describe('register-tenant.sh', () => {

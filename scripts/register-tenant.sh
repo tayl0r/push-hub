@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # register-tenant.sh — register an app as a push-hub tenant (self-service provisioning).
 #
-# Assembles the POST /v1/tenants body from an APNs .p8 and/or a Firebase
-# service-account JSON — handling the base64 encoding + JSON escaping that are
-# easy to get wrong by hand — and calls push-hub with the enroll key. Writes the
-# once-shown tenant API key (phk_…) to the new file --api-key-out names, never to
-# the terminal, for the app's own .env.
+# Builds the POST /v1/tenants body (base64 + JSON escaping) from an APNs .p8 and/or a Firebase
+# service-account JSON, and sends it with the enroll key. The once-shown tenant API key (phk_…)
+# goes only to the new file --api-key-out names, never the terminal.
 #
 # push-hub is internal-network only, so run this where push-hub is reachable:
 # on the VPS with `--network <docker-net>` (wraps curl in a throwaway container
@@ -13,8 +11,7 @@
 #
 #   scripts/register-tenant.sh <slug> --env dev|prod --api-key-out <new file> [provider opts]
 #
-# with the env's enroll key exported as PUSH_HUB_ENROLL_KEY, read from where it's kept, never
-# typed on the command line, where shell history would keep it.
+# Export the env's enroll key as PUSH_HUB_ENROLL_KEY first; never type it on the command line.
 #
 # Provider blocks (at least one is required):
 #   APNs (all four together): --p8 <AuthKey.p8> --key-id <id> --team-id <id> --bundle <bundleId>
@@ -31,10 +28,9 @@
 #   --dry-run             print the request instead of sending it, with the enroll key and the
 #                         provider keys redacted; needs no --api-key-out and creates no file
 #
-# Requires: jq ≥ 1.6, curl (and docker if --network is used). Secrets never go in argv,
-# where `ps` / `docker inspect` would show them: jq reads the provider files itself, the
-# enroll key comes from $PUSH_HUB_ENROLL_KEY (never a flag) and reaches curl in a mode-600
-# config file, and the request body travels over stdin.
+# Requires: jq ≥ 1.6, curl (and docker if --network is used).
+# No secret goes in argv (visible to `ps` / `docker inspect`): the enroll key reaches curl in a
+# mode-600 config file and the body goes over stdin.
 set -euo pipefail
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -101,8 +97,8 @@ fi
 [ -n "$p8" ] || [ -z "$production_set" ] \
   || echo "note: --production is ignored with no APNs block (FCM-only registration)" >&2
 
-# jq reads the provider files itself, so no key is an argument (an absent file reads as "" or []),
-# and builds the body so the escaping is right. signingKey is the .p8's base64, on one line.
+# jq reads the provider files itself so no key lands in argv (an absent file reads as "" or []).
+# signingKey is the .p8's base64, on one line.
 body=$(jq -nc \
   --arg slug "$slug" \
   --arg keyId "$key_id" --arg teamId "$team_id" --arg bundle "$bundle" \
