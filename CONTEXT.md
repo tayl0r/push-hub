@@ -1,0 +1,38 @@
+# push-hub
+
+A self-hosted, multi-tenant push-notification service: apps register with it once, then send pushes to their
+users' devices through it.
+
+## Language
+
+### Tenants
+
+**Tenant**:
+An app registered with push-hub, with its own tenant API key, provider credentials and device tokens.
+_Avoid_: client, customer, account
+
+**Slug**:
+A tenant's permanent identifier, a DNS-1123 label that the first registration claims.
+_Avoid_: tenant id, app id, name
+
+**Registration**:
+The one-time request that claims a slug with the enroll key and returns the tenant API key.
+_Avoid_: enrollment, signup, onboarding (for the request itself)
+
+### Keys
+
+**Tenant API key**:
+A tenant's `phk_…` bearer key, shown once at registration, that its app's backend sends on every call.
+_Avoid_: phk_ key, tenant key, app key, API key (unqualified)
+
+**Enroll key**:
+The per-environment secret that authorizes a registration and nothing else.
+_Avoid_: admin key, master key, registration key
+
+**Cred key**:
+The per-environment AES key that encrypts every tenant's provider credentials at rest.
+_Avoid_: encryption key, master key
+
+**Provider credentials**:
+A tenant's APNs signing key (its `.p8`) and/or Firebase service-account key, which push-hub sends with.
+_Avoid_: certificates, push keys, creds (in prose)
