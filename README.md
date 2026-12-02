@@ -97,19 +97,26 @@ authoritative (vps `docs/adr/0002`).
 
 ### Registering a tenant (self-service)
 
-An agent provisioning an app registers it once with the enroll key:
+An agent provisioning an app registers it once with the enroll key, through `scripts/register-tenant.sh`, run
+where push-hub is reachable. It keeps every key off command lines and writes the tenant API key, shown once, only
+to a new mode-600 file (`--help` lists every option). Export the env's enroll key as `PUSH_HUB_ENROLL_KEY`, read
+from where it's kept rather than typed on the command line, where shell history would keep it:
 
 ```bash
-curl -sX POST http://push-hub:3000/v1/tenants \
-  -H "Authorization: Bearer $PUSH_HUB_ENROLL_KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "slug": "my-app",
-    "apns": { "keyId": "...", "teamId": "...", "bundleId": "com.example.myapp",
-              "signingKey": "<base64 of the .p8>", "production": true },
-    "fcm":  { "projectId": "...", "clientEmail": "...", "privateKey": "..." }
-  }'
-# → 201 { "slug": "my-app", "apiKey": "phk_…" }   ← shown ONCE; give it to the app's .env
+scripts/register-tenant.sh my-app --env prod --network <docker-net> \
+  --p8 AuthKey_XXXX.p8 --key-id <id> --team-id <id> --bundle com.example.myapp \
+  --firebase service-account.json --api-key-out <new file>
+```
+
+The request it sends, for anyone calling the API another way, who must keep the keys out of argv just the same:
+
+```
+POST /v1/tenants        Authorization: Bearer <enroll key>
+{ "slug": "my-app",
+  "apns": { "keyId": "...", "teamId": "...", "bundleId": "com.example.myapp",
+            "signingKey": "<base64 of the .p8>", "production": true },
+  "fcm":  { "projectId": "...", "clientEmail": "...", "privateKey": "..." } }
+→ 201 { "slug": "my-app", "apiKey": "phk_…" }   (shown once)
 ```
 
 `apns` and `fcm` are each optional (an iOS-only or Android-only app needs just one), but
@@ -149,7 +156,7 @@ route and a public domain in the deployment's server compose
 endpoint on the public internet.
 
 1. **Register the tenant** with the enroll key (see Configuration above) and put the
-   returned `phk_…` key in the app's own `.env` / secret store.
+   tenant API key from its `--api-key-out` file in the app's own `.env` / secret store.
 2. The client sends each native device token to the app's own backend once it is
    available and again whenever it refreshes. The backend registers it via
    `POST /v1/tokens`, and on sign-out calls `DELETE /v1/tokens`. The `phk_…` key stays on
