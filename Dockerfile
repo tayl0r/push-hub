@@ -5,10 +5,11 @@ WORKDIR /app
 
 # pnpm-workspace.yaml must be copied alongside the manifests, before install: its
 # `allowBuilds` allowlist for `esbuild` is what lets pnpm run esbuild's native
-# postinstall build. Without it here, pnpm silently skips that build.
+# postinstall build. Without it here, the install fails with ERR_PNPM_IGNORED_BUILDS.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-RUN corepack enable && corepack prepare pnpm@11.5.0 --activate
+# pnpm's version comes from package.json's packageManager, so the image and CI can't drift.
+RUN corepack enable && corepack install
 RUN pnpm install --frozen-lockfile
 
 COPY . .
