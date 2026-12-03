@@ -7,3 +7,9 @@ minimumReleaseAge: 10080
 
 # Without a TTY (agents, scripts) the purge prompt aborts with ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY; CI already skips it.
 confirmModulesPurge: false
+
+# @opentelemetry/api: Sentry 10.78's tree needs one below 1.10 (vps DEPLOY.md § Error Tracking).
+# esbuild: drizzle-kit 0.31's loaders pin a vulnerable 0.18; drop it once drizzle-kit 1.0 ships.
+overrides:
+  '@opentelemetry/api': 1.9.1
+  '@esbuild-kit/core-utils>esbuild': 0.25.12
