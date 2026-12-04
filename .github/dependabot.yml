@@ -5,7 +5,11 @@ updates:
     schedule:
       interval: daily   # a pinned action gets no security-update PRs, so this is how its fixes arrive
     cooldown:
-      default-days: 7   # a release must be public 7 days first: compromised ones are usually pulled within hours
+      default-days: 7   # compromised releases are usually pulled within hours (vps's DEPLOY.md (tayl0r/vps) § Dependency cooldown)
+    groups:
+      # vps-deploy's two pins, the deploy job and commit-check, as one PR per release, apart from other actions
+      vps-deploy:
+        patterns: ["tayl0r/vps-deploy*"]
     ignore:
       # a vps-deploy major can change what the server's gate expects, so it lands with the gate's own update
       - dependency-name: "tayl0r/vps-deploy*"   # a reusable workflow's name includes its path
