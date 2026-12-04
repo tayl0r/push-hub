@@ -26,6 +26,8 @@ ENV GIT_COMMIT=$GIT_COMMIT
 EXPOSE 3000 9464
 
 # Files stay root's, so the app can't change the code it runs.
+# Node also loads modules from $HOME/.node_modules, so HOME can't be a folder `node` can write to.
+ENV HOME=/nonexistent
 USER node
 
 # Single-stage on purpose: the deploy migrate step runs `pnpm db:migrate`
