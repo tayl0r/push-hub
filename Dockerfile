@@ -1,6 +1,9 @@
 # Node major: keep it equal to .nvmrc, which deploy.yml's test job reads.
 FROM node:22-alpine
 
+# corepack keeps pnpm here, where `node` can read it. In root's home, every deploy's migration would download it again.
+ENV COREPACK_HOME=/corepack
+
 WORKDIR /app
 
 # pnpm-workspace.yaml must be copied alongside the manifests, before install: its
@@ -21,6 +24,9 @@ ARG GIT_COMMIT=unknown
 ENV GIT_COMMIT=$GIT_COMMIT
 
 EXPOSE 3000 9464
+
+# Files stay root's, so the app can't change the code it runs.
+USER node
 
 # Single-stage on purpose: the deploy migrate step runs `pnpm db:migrate`
 # (tsx src/migrate.ts) against this same image, so devDependencies and src/
