@@ -1,15 +1,15 @@
 # Node major: keep it equal to .nvmrc, which deploy.yml's test job reads.
 FROM node:22-alpine
 
-# corepack keeps pnpm here, where `node` can read it. In root's home, every deploy's migration would download it again.
-ENV COREPACK_HOME=/corepack
-
 WORKDIR /app
 
 # pnpm-workspace.yaml must be copied alongside the manifests, before install: its
 # `allowBuilds` allowlist for `esbuild` is what lets pnpm run esbuild's native
 # postinstall build. Without it here, the install fails with ERR_PNPM_IGNORED_BUILDS.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+
+# corepack keeps pnpm here, where `node` can read it. In root's home, every deploy's migration would download it again.
+ENV COREPACK_HOME=/corepack
 
 # pnpm's version comes from package.json's packageManager, so the image and CI can't drift.
 RUN corepack enable && corepack install
