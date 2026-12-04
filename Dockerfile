@@ -8,7 +8,7 @@ WORKDIR /app
 # postinstall build. Without it here, the install fails with ERR_PNPM_IGNORED_BUILDS.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-# corepack keeps pnpm here, where `node` can read it. In root's home, every deploy's migration would download it again.
+# Not root's home: `node` must be able to read it, or each migration re-downloads pnpm.
 ENV COREPACK_HOME=/corepack
 
 # pnpm's version comes from package.json's packageManager, so the image and CI can't drift.
