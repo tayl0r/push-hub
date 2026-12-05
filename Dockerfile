@@ -8,6 +8,9 @@ WORKDIR /app
 # postinstall build. Without it here, the install fails with ERR_PNPM_IGNORED_BUILDS.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
+# Not root's home: `node` must be able to read it, or each migration re-downloads pnpm.
+ENV COREPACK_HOME=/corepack
+
 # pnpm's version comes from package.json's packageManager, so the image and CI can't drift.
 RUN corepack enable && corepack install
 RUN pnpm install --frozen-lockfile
@@ -21,6 +24,11 @@ ARG GIT_COMMIT=unknown
 ENV GIT_COMMIT=$GIT_COMMIT
 
 EXPOSE 3000 9464
+
+# Files stay root's, so the app can't change the code it runs.
+# Node also loads modules from $HOME/.node_modules, so HOME can't be a folder `node` can write to.
+ENV HOME=/nonexistent
+USER node
 
 # Single-stage on purpose: the deploy migrate step runs `pnpm db:migrate`
 # (tsx src/migrate.ts) against this same image, so devDependencies and src/
