@@ -27,6 +27,7 @@ describe('FcmTransport with the real google-auth-library', () => {
     const fcm = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ name: 'projects/proj/messages/1' }), { status: 200 }))
     vi.stubGlobal('fetch', fcm)
 
+    // Escaped like a tenant's JSON key, so this also proves FcmTransport un-escapes it.
     const t = new FcmTransport({ projectId: 'proj', clientEmail: 'svc@proj.iam.gserviceaccount.com', privateKey: pem.replace(/\n/g, '\\n') })
     const note = { title: 'T', body: 'B' }
     const results = [
