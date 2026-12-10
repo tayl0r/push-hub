@@ -1,10 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createVerify, generateKeyPairSync } from 'node:crypto'
 
-// The real google-auth-library signs the assertion and fetches the access token. Only its HTTP is
-// stubbed, through the JWT client's own transporterOptions, so a library update that breaks how
-// FCM's token is signed, fetched or cached fails here rather than on the first real send. The
-// token URL and the assertion's audience are the library's own, so they aren't pinned here.
+// Runs the real google-auth-library with only its HTTP stubbed (via transporterOptions), so a
+// library update that breaks FCM token signing, fetching or caching fails here, not on a real send.
 const tokenFetch = vi.fn<typeof fetch>(async () =>
   new Response(JSON.stringify({ access_token: 'ya29.test', expires_in: 3600, token_type: 'Bearer' }), {
     status: 200,
@@ -29,7 +27,6 @@ describe('FcmTransport with the real google-auth-library', () => {
     const fcm = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ name: 'projects/proj/messages/1' }), { status: 200 }))
     vi.stubGlobal('fetch', fcm)
 
-    // escaped newlines, as a tenant's JSON carries the key
     const t = new FcmTransport({ projectId: 'proj', clientEmail: 'svc@proj.iam.gserviceaccount.com', privateKey: pem.replace(/\n/g, '\\n') })
     const note = { title: 'T', body: 'B' }
     const results = [
@@ -38,7 +35,7 @@ describe('FcmTransport with the real google-auth-library', () => {
     ]
 
     expect(results.map(r => r.status)).toEqual(['delivered', 'delivered', 'delivered'])
-    expect(tokenFetch).toHaveBeenCalledTimes(1) // cached across sends
+    expect(tokenFetch).toHaveBeenCalledTimes(1)
     const form = new URLSearchParams(String(tokenFetch.mock.calls[0][1]?.body))
     expect(form.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer')
     const [header, claims, signature] = form.get('assertion')!.split('.')
