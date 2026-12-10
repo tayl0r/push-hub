@@ -1,4 +1,4 @@
-import { GoogleAuth } from 'google-auth-library'
+import { JWT } from 'google-auth-library'
 import type { FcmConfig, PushNotification, PushTarget, SendResult } from './types.js'
 import { classifyFcm, type Classification } from './classify.js'
 import { mapWithConcurrency, retryTransient } from './concurrency.js'
@@ -13,7 +13,7 @@ class FcmError extends Error {
 }
 
 export class FcmTransport {
-  private auth: GoogleAuth
+  private auth: JWT
   private endpoint: string
 
   constructor(config: FcmConfig) {
@@ -21,16 +21,12 @@ export class FcmTransport {
       throw new Error('[fcm] projectId, clientEmail and privateKey are all required')
     }
     const privateKey = config.privateKey.replace(/\\n/g, '\n') // normalize escaped newlines
-    this.auth = new GoogleAuth({
-      credentials: { client_email: config.clientEmail, private_key: privateKey },
-      scopes: [FCM_SCOPE],
-    })
+    this.auth = new JWT({ email: config.clientEmail, key: privateKey, scopes: [FCM_SCOPE] })
     this.endpoint = `https://fcm.googleapis.com/v1/projects/${config.projectId}/messages:send`
   }
 
   private async accessToken(): Promise<string> {
-    const client = await this.auth.getClient()
-    const { token } = await client.getAccessToken()
+    const { token } = await this.auth.getAccessToken()
     if (!token) throw new FcmError({ kind: 'config' }, 'no access token')
     return token
   }
@@ -87,6 +83,6 @@ export class FcmTransport {
   }
 
   async close(): Promise<void> {
-    // GoogleAuth holds no persistent sockets or timers — nothing to tear down.
+    // JWT holds no persistent sockets or timers — nothing to tear down.
   }
 }

@@ -2,8 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 
 const getAccessToken = vi.fn(async () => ({ token: 'oauth-token' }))
 vi.mock('google-auth-library', () => ({
-  GoogleAuth: class {
-    getClient() { return { getAccessToken } }
+  JWT: class {
+    getAccessToken = getAccessToken
   },
 }))
 
@@ -17,11 +17,6 @@ function mockFetch(status: number, body: unknown) {
 }
 
 describe('FcmTransport', () => {
-  it('un-escapes the private key at construction', () => {
-    // constructing with an escaped key must not throw
-    expect(() => new FcmTransport(config)).not.toThrow()
-  })
-
   it('delivered on 200', async () => {
     vi.stubGlobal('fetch', mockFetch(200, { name: 'projects/proj/messages/1' }))
     const t = new FcmTransport(config)
