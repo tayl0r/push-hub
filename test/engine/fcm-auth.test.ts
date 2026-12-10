@@ -2,8 +2,9 @@ import { describe, it, expect, vi } from 'vitest'
 import { createVerify, generateKeyPairSync } from 'node:crypto'
 
 // The real google-auth-library signs the assertion and fetches the access token. Only its HTTP is
-// stubbed, through the JWT client's own transporterOptions, so a library update that breaks
-// FCM's token path fails here rather than on the first real send.
+// stubbed, through the JWT client's own transporterOptions, so a library update that breaks how
+// FCM's token is signed, fetched or cached fails here rather than on the first real send. The
+// token URL and the assertion's audience are the library's own, so they aren't pinned here.
 const tokenFetch = vi.fn(async (_url: string | URL, _init?: RequestInit) =>
   new Response(JSON.stringify({ access_token: 'ya29.test', expires_in: 3600, token_type: 'Bearer' }), {
     status: 200,
