@@ -78,13 +78,12 @@ case "$env" in
   prod) : "${url:=http://push-hub:3000}" ;;
   *)    die "--env must be dev or prod" ;;
 esac
-[ -z "$production" ] || [ "$production" = "true" ] || [ "$production" = "false" ] || die "--production must be true or false"
 
 # APNs block (all fields required together, or none)
 if [ -n "$p8$key_id$team_id$bundle" ]; then
   [ -n "$p8" ] && [ -n "$key_id" ] && [ -n "$team_id" ] && [ -n "$bundle" ] \
     || die "APNs needs all of --p8 --key-id --team-id --bundle"
-  [ -n "$production" ] || die "APNs needs --production true|false: which APNs server the app's build uses (true: TestFlight or App Store; false: an Xcode debug build), the same in every environment"
+  [ "$production" = true ] || [ "$production" = false ] || die "APNs needs --production true|false: which APNs server the app's build uses (true: TestFlight or App Store; false: an Xcode debug build), the same in every environment"
   [ -f "$p8" ] || die "no such .p8 file: $p8"
   grep -q -- 'BEGIN PRIVATE KEY' "$p8" || die "$p8 doesn't look like a .p8 (no 'BEGIN PRIVATE KEY')"
 fi
@@ -102,15 +101,14 @@ fi
   || echo "note: --production is ignored with no APNs block (FCM-only registration)" >&2
 
 # jq reads the provider files itself so no key lands in argv (an absent file reads as "" or []).
-# signingKey is the .p8's base64, on one line. production is unset (null) only with no APNs block,
-# which is its only reader.
+# signingKey is the .p8's base64, on one line.
 body=$(jq -nc \
   --arg slug "$slug" \
   --arg keyId "$key_id" --arg teamId "$team_id" --arg bundle "$bundle" \
-  --argjson production "${production:-null}" \
+  --arg production "$production" \
   --rawfile p8 "${p8:-/dev/null}" --slurpfile fb "${firebase:-/dev/null}" \
   '{slug:$slug}
-   + (if $p8 != "" then {apns:{keyId:$keyId,teamId:$teamId,bundleId:$bundle,signingKey:($p8|@base64),production:$production}} else {} end)
+   + (if $p8 != "" then {apns:{keyId:$keyId,teamId:$teamId,bundleId:$bundle,signingKey:($p8|@base64),production:($production == "true")}} else {} end)
    + (if $fb != [] then {fcm:{projectId:$fb[0].project_id,clientEmail:$fb[0].client_email,privateKey:$fb[0].private_key}} else {} end)')
 
 echo "→ register '$slug' on $env  ($url${p8:+, apns.production=$production})" >&2

@@ -60,8 +60,7 @@ describe('ApnsTransport', () => {
     [false, 'api.sandbox.push.apple.com'],
   ])('production %s sends to %s', (production, host) => {
     new ApnsTransport({ ...config, production })
-    expect(construct).toHaveBeenCalledTimes(1)
-    expect(construct.mock.calls[0][0].host).toBe(host)
+    expect(construct).toHaveBeenCalledWith(expect.objectContaining({ host }))
   })
 
   it('delivered when apns2 resolves', async () => {

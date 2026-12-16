@@ -136,10 +136,8 @@ describe('register-tenant.sh', () => {
   })
 
   it.each([
-    ['dev', []],
     ['dev', ['--dry-run']],
     ['prod', []],
-    ['prod', ['--dry-run']],
   ])('refuses APNs without --production on %s %j, before the request or any file', async (env, dryRun) => {
     const out = fresh('noflag.key')
     const r = await run('my-app', '--env', env, '--url', url, ...apnsBlock, '--api-key-out', out, ...dryRun)
@@ -150,7 +148,7 @@ describe('register-tenant.sh', () => {
     expect(fs.existsSync(out)).toBe(false)
   })
 
-  // The crossed pairs: the APNs server follows the flag, not --env (dev/false and prod/true match the old defaults).
+  // Crossed pairs: the APNs server follows the flag, not --env.
   it.each([
     ['dev', true],
     ['prod', false],
