@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const send = vi.fn()
+const construct = vi.fn()
 const destroy = vi.fn(async () => {})
 vi.mock('apns2', () => {
   // Faithful to apns2 v12: constructed with a single props object, `reason`/`timestamp`
@@ -19,7 +20,7 @@ vi.mock('apns2', () => {
     get timestamp() { return this.response.timestamp }
   }
   return {
-    ApnsClient: class { send = send; destroy = destroy },
+    ApnsClient: class { send = send; destroy = destroy; constructor(props: any) { construct(props) } },
     Notification: class { constructor(public deviceToken: string, public options: any) {} },
     Priority: { immediate: 10, throttled: 5 },
     PushType: { alert: 'alert' },
@@ -45,6 +46,22 @@ beforeEach(() => { send.mockReset() })
 describe('ApnsTransport', () => {
   it('throws on non-base64/empty signing key', () => {
     expect(() => new ApnsTransport({ ...config, signingKey: '' })).toThrow()
+  })
+
+  it.each([
+    ['missing', (({ production: _, ...rest }) => rest)(config)],
+    ['the string "false"', { ...config, production: 'false' }],
+  ])('refuses production %s', (_name, cfg) => {
+    expect(() => new ApnsTransport(cfg as any)).toThrow('[apns] production must be true or false')
+  })
+
+  it.each([
+    [true, 'api.push.apple.com'],
+    [false, 'api.sandbox.push.apple.com'],
+  ])('production %s sends to %s', (production, host) => {
+    new ApnsTransport({ ...config, production })
+    expect(construct).toHaveBeenCalledTimes(1)
+    expect(construct.mock.calls[0][0].host).toBe(host)
   })
 
   it('delivered when apns2 resolves', async () => {

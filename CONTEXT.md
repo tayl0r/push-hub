@@ -36,3 +36,14 @@ _Avoid_: encryption key, master key
 **Provider credentials**:
 A tenant's APNs signing key (its `.p8`) and/or Firebase service-account key, which push-hub sends with.
 _Avoid_: certificates, push keys, creds (in prose)
+
+### Environments
+
+**Environment**:
+One of push-hub's two deployments, dev or prod, each with its own database, enroll key and cred key.
+_Avoid_: server (alone)
+
+**APNs server**:
+Which of Apple's two push servers, production or sandbox, a tenant's APNs credentials send to. The iOS app's build
+decides it (TestFlight and App Store builds: production; Xcode debug builds: sandbox), never push-hub's environment.
+_Avoid_: APNs environment, development (for the sandbox), dev/prod (for Apple's servers)

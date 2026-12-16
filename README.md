@@ -104,7 +104,7 @@ from where it's kept rather than typed on the command line, where shell history 
 
 ```bash
 scripts/register-tenant.sh my-app --env prod --network <docker-net> \
-  --p8 AuthKey_XXXX.p8 --key-id <id> --team-id <id> --bundle com.example.myapp \
+  --p8 AuthKey_XXXX.p8 --key-id <id> --team-id <id> --bundle com.example.myapp --production true \
   --firebase service-account.json --api-key-out <new file>
 ```
 
@@ -127,11 +127,19 @@ of a slug owns it; a second registration of the same slug returns `409`. Registr
 not correctness — a well-formed-but-wrong `.p8`/Firebase key registers successfully and
 only fails at first send.
 
+`production` is required with `apns`, a JSON boolean (`--production true|false` in the script). It picks the
+**APNs server** the tenant sends to, production or sandbox, and the iOS app's build decides it, never push-hub's
+environment: TestFlight and App Store builds → `true`, an Xcode debug build → `false`. So a TestFlight build
+registered on dev is `true` too. Without it the script refuses and push-hub answers `400`. A wrong value fails
+every iOS send with `BadDeviceToken`, which push-hub treats as a dead token and deletes, so a debug build that
+needs push gets its own tenant with `false`.
+
 ### Fixing bad credentials
 
 Because registration only checks shape, the recovery path for wrong creds is a
 tenant-key-authed full replacement (send the complete provider set you want; omitted
-providers are dropped):
+providers are dropped). The `apns` block takes the same fields as at registration, `production` included,
+so this is also how to fix a tenant registered with the wrong `production`:
 
 ```bash
 curl -sX PUT http://push-hub:3000/v1/tenant/credentials \

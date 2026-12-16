@@ -13,6 +13,9 @@ export class ApnsTransport {
     if (!config.keyId || !config.teamId || !config.bundleId || !config.signingKey) {
       throw new Error('[apns] keyId, teamId, bundleId and signingKey are all required')
     }
+    if (typeof config.production !== 'boolean') {
+      throw new Error('[apns] production must be true or false')
+    }
     const pem = Buffer.from(config.signingKey, 'base64').toString('utf8')
     if (!pem.includes('BEGIN PRIVATE KEY')) {
       throw new Error('[apns] signingKey must be the base64-encoded contents of the .p8 file')
