@@ -135,17 +135,32 @@ describe('register-tenant.sh', () => {
     expect(fs.existsSync(path.join(dir, 'nowhere'))).toBe(false)
   })
 
+  // A value other than true or false is refused too: jq would send it as false, the sandbox.
   it.each([
     ['dev', ['--dry-run']],
     ['prod', []],
-  ])('refuses APNs without --production on %s %j, before the request or any file', async (env, dryRun) => {
+    ['prod', ['--production', 'True']],
+  ])('refuses APNs without --production true|false on %s %j, before the request or any file', async (env, extra) => {
     const out = fresh('noflag.key')
-    const r = await run('my-app', '--env', env, '--url', url, ...apnsBlock, '--api-key-out', out, ...dryRun)
+    const r = await run('my-app', '--env', env, '--url', url, ...apnsBlock, '--api-key-out', out, ...extra)
     expect(r.code).not.toBe(0)
     expect(r.stderr).toContain('--production true|false')
     expect(requests).toHaveLength(0)
     expect(r.stdout).toBe('')
     expect(fs.existsSync(out)).toBe(false)
+  })
+
+  it.each([
+    ['--production', ['--api-key-out', 'swallow.key', '--production', '--dry-run']],
+    ['--api-key-out', ['--api-key-out', '--dry-run']],
+  ])('refuses %s followed by another flag instead of taking it as the value', async (flag, args) => {
+    fresh('swallow.key'); fresh('--dry-run')
+    const r = await run('my-app', '--env', 'dev', '--url', url, ...fcmArgs, ...args)
+    expect(r.code).not.toBe(0)
+    expect(r.stderr).toContain(`missing value for ${flag}`)
+    expect(requests).toHaveLength(0)
+    expect(fs.existsSync(path.join(dir, 'swallow.key'))).toBe(false)
+    expect(fs.existsSync(path.join(dir, '--dry-run'))).toBe(false)
   })
 
   // Crossed pairs: --production is independent of --env.

@@ -45,21 +45,22 @@ p8=""; key_id=""; team_id=""; bundle=""; firebase=""; dry_run=""; api_key_out=""
 # scripts, so move it by hand: `docker buildx imagetools inspect curlimages/curl:<version>`, top Digest.
 curl_image=curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
 
-# each value flag requires a following argument — fail loudly if it's missing
-need_val() { [ "$2" -ge 2 ] || die "missing value for $1"; }
+# each value flag requires a following argument that isn't another flag, so a forgotten value can't
+# swallow the next option (`--production --dry-run` would otherwise send for real)
+need_val() { [ $# -ge 2 ] && [[ $2 != --* ]] || die "missing value for $1"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --env)         need_val "$1" $#; env="$2";         shift 2 ;;
-    --api-key-out) need_val "$1" $#; api_key_out="$2"; shift 2 ;;
-    --url)         need_val "$1" $#; url="$2";         shift 2 ;;
-    --network)     need_val "$1" $#; network="$2";     shift 2 ;;
-    --production)  need_val "$1" $#; production="$2";  shift 2 ;;
-    --p8)          need_val "$1" $#; p8="$2";          shift 2 ;;
-    --key-id)      need_val "$1" $#; key_id="$2";      shift 2 ;;
-    --team-id)     need_val "$1" $#; team_id="$2";     shift 2 ;;
-    --bundle)      need_val "$1" $#; bundle="$2";      shift 2 ;;
-    --firebase)    need_val "$1" $#; firebase="$2";    shift 2 ;;
+    --env)         need_val "$@"; env="$2";         shift 2 ;;
+    --api-key-out) need_val "$@"; api_key_out="$2"; shift 2 ;;
+    --url)         need_val "$@"; url="$2";         shift 2 ;;
+    --network)     need_val "$@"; network="$2";     shift 2 ;;
+    --production)  need_val "$@"; production="$2";  shift 2 ;;
+    --p8)          need_val "$@"; p8="$2";          shift 2 ;;
+    --key-id)      need_val "$@"; key_id="$2";      shift 2 ;;
+    --team-id)     need_val "$@"; team_id="$2";     shift 2 ;;
+    --bundle)      need_val "$@"; bundle="$2";      shift 2 ;;
+    --firebase)    need_val "$@"; firebase="$2";    shift 2 ;;
     --dry-run)     dry_run=1; shift ;;
     -h|--help)     awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$0"; exit 0 ;;
     -*)            die "unknown option: $1" ;;
