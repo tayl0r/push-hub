@@ -47,7 +47,7 @@ curl_image=curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d19070
 
 # each value flag requires a following argument that isn't another flag, so a forgotten value can't
 # swallow the next option (`--production --dry-run` would otherwise send for real)
-need_val() { [ $# -ge 2 ] && [[ $2 != --* ]] || die "missing value for $1"; }
+need_val() { [ $# -ge 2 ] && [[ $2 != --* && $2 != -h ]] || die "missing value for $1"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in

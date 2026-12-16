@@ -153,14 +153,15 @@ describe('register-tenant.sh', () => {
   it.each([
     ['--production', ['--api-key-out', 'swallow.key', '--production', '--dry-run']],
     ['--api-key-out', ['--api-key-out', '--dry-run']],
-  ])('refuses %s followed by another flag instead of taking it as the value', async (flag, args) => {
-    fresh('swallow.key'); fresh('--dry-run')
+    ['--api-key-out', ['--api-key-out', '-h']],
+  ])('refuses %s followed by another flag instead of taking it as the value: %j', async (flag, args) => {
+    const files = ['swallow.key', '--dry-run', '-h']
+    files.forEach(fresh)
     const r = await run('my-app', '--env', 'dev', '--url', url, ...fcmArgs, ...args)
     expect(r.code).not.toBe(0)
     expect(r.stderr).toContain(`missing value for ${flag}`)
     expect(requests).toHaveLength(0)
-    expect(fs.existsSync(path.join(dir, 'swallow.key'))).toBe(false)
-    expect(fs.existsSync(path.join(dir, '--dry-run'))).toBe(false)
+    for (const f of files) expect(fs.existsSync(path.join(dir, f))).toBe(false)
   })
 
   // Crossed pairs: --production is independent of --env.
