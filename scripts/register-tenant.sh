@@ -72,14 +72,13 @@ command -v jq >/dev/null || die "jq is required"
 [[ "$slug" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] \
   || die "slug '$slug' is not a valid DNS-1123 label (a-z, 0-9, hyphens; start/end alphanumeric; <=63 chars)"
 
-# The push-hub URL follows the environment; the APNs server doesn't (it follows the app's build)
+# --env picks only the URL; the APNs server comes from --production.
 case "$env" in
   dev)  : "${url:=http://push-hub-dev:3000}" ;;
   prod) : "${url:=http://push-hub:3000}" ;;
   *)    die "--env must be dev or prod" ;;
 esac
 
-# APNs block (all fields required together, or none)
 if [ -n "$p8$key_id$team_id$bundle" ]; then
   [ -n "$p8" ] && [ -n "$key_id" ] && [ -n "$team_id" ] && [ -n "$bundle" ] \
     || die "APNs needs all of --p8 --key-id --team-id --bundle"

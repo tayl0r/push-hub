@@ -148,7 +148,7 @@ describe('register-tenant.sh', () => {
     expect(fs.existsSync(out)).toBe(false)
   })
 
-  // Crossed pairs: the APNs server follows the flag, not --env.
+  // Crossed pairs: --production is independent of --env.
   it.each([
     ['dev', true],
     ['prod', false],
