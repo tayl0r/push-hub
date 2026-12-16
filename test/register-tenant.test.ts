@@ -82,7 +82,8 @@ async function run(...args: string[]) {
   return { code, stdout, stderr }
 }
 
-const apnsArgs = ['--p8', '-AuthKey_TEST.p8', '--key-id', apns.keyId, '--team-id', apns.teamId, '--bundle', apns.bundleId]
+const apnsBlock = ['--p8', '-AuthKey_TEST.p8', '--key-id', apns.keyId, '--team-id', apns.teamId, '--bundle', apns.bundleId]
+const apnsArgs = [...apnsBlock, '--production', 'false']
 const fcmArgs = ['--firebase', '-sa.json']
 const redactedApns = { ...apns, signingKey: `<redacted: ${signingKey.length} chars>` }
 const redactedFcm = { ...fcm, privateKey: `<redacted: ${fcmKey.length} chars>` }
@@ -132,6 +133,45 @@ describe('register-tenant.sh', () => {
     expect(r.stdout).toBe('')
     expect(fs.readFileSync(path.join(dir, 'app.env'), 'utf8')).toBe('KEEP=1\n')
     expect(fs.existsSync(path.join(dir, 'nowhere'))).toBe(false)
+  })
+
+  // A value other than true or false is refused too: jq would send it as false, the sandbox.
+  it.each([
+    ['dev', ['--dry-run']],
+    ['prod', []],
+    ['prod', ['--production', 'True']],
+  ])('refuses APNs without --production true|false on %s %j, before the request or any file', async (env, extra) => {
+    const out = fresh('noflag.key')
+    const r = await run('my-app', '--env', env, '--url', url, ...apnsBlock, '--api-key-out', out, ...extra)
+    expect(r.code).not.toBe(0)
+    expect(r.stderr).toContain('--production true|false')
+    expect(requests).toHaveLength(0)
+    expect(r.stdout).toBe('')
+    expect(fs.existsSync(out)).toBe(false)
+  })
+
+  it.each([
+    ['--production', ['--api-key-out', 'swallow.key', '--production', '--dry-run']],
+    ['--api-key-out', ['--api-key-out', '--dry-run']],
+    ['--api-key-out', ['--api-key-out', '-h']],
+  ])('refuses %s followed by another flag instead of taking it as the value: %j', async (flag, args) => {
+    const files = ['swallow.key', '--dry-run', '-h']
+    files.forEach(fresh)
+    const r = await run('my-app', '--env', 'dev', '--url', url, ...fcmArgs, ...args)
+    expect(r.code).not.toBe(0)
+    expect(r.stderr).toContain(`missing value for ${flag}`)
+    expect(requests).toHaveLength(0)
+    for (const f of files) expect(fs.existsSync(path.join(dir, f))).toBe(false)
+  })
+
+  // Crossed pairs: --production is independent of --env.
+  it.each([
+    ['dev', true],
+    ['prod', false],
+  ])('sends --production as given on %s (%s)', async (env, production) => {
+    const r = await run('my-app', '--env', env, '--url', url, ...apnsBlock, '--production', String(production), '--api-key-out', fresh('given.key'))
+    expect(r.code, r.stderr).toBe(0)
+    expect(JSON.parse(requests[0].body).apns.production).toBe(production)
   })
 
   it('a 201 without a readable apiKey fails, prints nothing of the response and leaves no key file', async () => {

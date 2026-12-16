@@ -14,17 +14,20 @@
 # Export the env's enroll key as PUSH_HUB_ENROLL_KEY first; never type it on the command line.
 #
 # Provider blocks (at least one is required):
-#   APNs (all four together): --p8 <AuthKey.p8> --key-id <id> --team-id <id> --bundle <bundleId>
+#   APNs (all five together): --p8 <AuthKey.p8> --key-id <id> --team-id <id> --bundle <bundleId>
+#                             --production true|false
 #   FCM:                      --firebase <service-account.json>
 # Options:
-#   --env dev|prod        (required) picks the push-hub URL + APNs production flag
+#   --env dev|prod        (required) picks the push-hub URL, and nothing else
 #   --api-key-out <file>  (required unless --dry-run) where the tenant API key goes: the key and a
 #                         newline, nothing else. The path must not exist yet (a symlink or a device
 #                         like /dev/stdout counts as existing); the file is created mode 600 before
 #                         the request, and removed if the run fails
 #   --url <url>           override the push-hub base URL (default per --env)
 #   --network <name>      run curl inside `docker run --network <name>` (reach internal-only push-hub)
-#   --production <bool>   override the APNs production flag (default: prod=true, dev=false)
+#   --production <bool>   (required with APNs) which APNs server the app's tokens work on. How the iOS
+#                         app is built decides it, never --env: true (production) for TestFlight and
+#                         App Store builds, false (sandbox) for an Xcode debug build
 #   --dry-run             print the request instead of sending it, with the enroll key and the
 #                         provider keys redacted; needs no --api-key-out and creates no file
 #
@@ -35,28 +38,29 @@ set -euo pipefail
 
 die() { echo "error: $*" >&2; exit 1; }
 
-slug=""; env=""; url=""; network=""; production=""; production_set=""
+slug=""; env=""; url=""; network=""; production=""
 p8=""; key_id=""; team_id=""; bundle=""; firebase=""; dry_run=""; api_key_out=""
 
 # Pinned by digest (vps's `<name>:<version>@sha256:<index digest>` form). Dependabot doesn't read
 # scripts, so move it by hand: `docker buildx imagetools inspect curlimages/curl:<version>`, top Digest.
 curl_image=curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
 
-# each value flag requires a following argument — fail loudly if it's missing
-need_val() { [ "$2" -ge 2 ] || die "missing value for $1"; }
+# each value flag requires a following argument that isn't another flag, so a forgotten value can't
+# swallow the next option (`--production --dry-run` would otherwise send for real)
+need_val() { [ $# -ge 2 ] && [[ $2 != --* && $2 != -h ]] || die "missing value for $1"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --env)         need_val "$1" $#; env="$2";         shift 2 ;;
-    --api-key-out) need_val "$1" $#; api_key_out="$2"; shift 2 ;;
-    --url)         need_val "$1" $#; url="$2";         shift 2 ;;
-    --network)     need_val "$1" $#; network="$2";     shift 2 ;;
-    --production)  need_val "$1" $#; production="$2";  production_set=1; shift 2 ;;
-    --p8)          need_val "$1" $#; p8="$2";          shift 2 ;;
-    --key-id)      need_val "$1" $#; key_id="$2";      shift 2 ;;
-    --team-id)     need_val "$1" $#; team_id="$2";     shift 2 ;;
-    --bundle)      need_val "$1" $#; bundle="$2";      shift 2 ;;
-    --firebase)    need_val "$1" $#; firebase="$2";    shift 2 ;;
+    --env)         need_val "$@"; env="$2";         shift 2 ;;
+    --api-key-out) need_val "$@"; api_key_out="$2"; shift 2 ;;
+    --url)         need_val "$@"; url="$2";         shift 2 ;;
+    --network)     need_val "$@"; network="$2";     shift 2 ;;
+    --production)  need_val "$@"; production="$2";  shift 2 ;;
+    --p8)          need_val "$@"; p8="$2";          shift 2 ;;
+    --key-id)      need_val "$@"; key_id="$2";      shift 2 ;;
+    --team-id)     need_val "$@"; team_id="$2";     shift 2 ;;
+    --bundle)      need_val "$@"; bundle="$2";      shift 2 ;;
+    --firebase)    need_val "$@"; firebase="$2";    shift 2 ;;
     --dry-run)     dry_run=1; shift ;;
     -h|--help)     awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$0"; exit 0 ;;
     -*)            die "unknown option: $1" ;;
@@ -69,18 +73,17 @@ command -v jq >/dev/null || die "jq is required"
 [[ "$slug" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] \
   || die "slug '$slug' is not a valid DNS-1123 label (a-z, 0-9, hyphens; start/end alphanumeric; <=63 chars)"
 
-# push-hub URL + APNs production flag follow the environment
+# --env picks only the URL; the APNs server comes from --production.
 case "$env" in
-  dev)  : "${url:=http://push-hub-dev:3000}"; : "${production:=false}" ;;
-  prod) : "${url:=http://push-hub:3000}";     : "${production:=true}"  ;;
+  dev)  : "${url:=http://push-hub-dev:3000}" ;;
+  prod) : "${url:=http://push-hub:3000}" ;;
   *)    die "--env must be dev or prod" ;;
 esac
-[ "$production" = "true" ] || [ "$production" = "false" ] || die "--production must be true or false"
 
-# APNs block (all four fields required together, or none)
 if [ -n "$p8$key_id$team_id$bundle" ]; then
   [ -n "$p8" ] && [ -n "$key_id" ] && [ -n "$team_id" ] && [ -n "$bundle" ] \
     || die "APNs needs all of --p8 --key-id --team-id --bundle"
+  [ "$production" = true ] || [ "$production" = false ] || die "APNs needs --production true|false: which APNs server the app's build uses (true: TestFlight or App Store; false: an Xcode debug build), the same in every environment"
   [ -f "$p8" ] || die "no such .p8 file: $p8"
   grep -q -- 'BEGIN PRIVATE KEY' "$p8" || die "$p8 doesn't look like a .p8 (no 'BEGIN PRIVATE KEY')"
 fi
@@ -94,7 +97,7 @@ if [ -n "$firebase" ]; then
 fi
 
 [ -n "$p8$firebase" ] || die "at least one provider required: --p8 group and/or --firebase"
-[ -n "$p8" ] || [ -z "$production_set" ] \
+[ -n "$p8" ] || [ -z "$production" ] \
   || echo "note: --production is ignored with no APNs block (FCM-only registration)" >&2
 
 # jq reads the provider files itself so no key lands in argv (an absent file reads as "" or []).
@@ -102,13 +105,13 @@ fi
 body=$(jq -nc \
   --arg slug "$slug" \
   --arg keyId "$key_id" --arg teamId "$team_id" --arg bundle "$bundle" \
-  --argjson production "$production" \
+  --arg production "$production" \
   --rawfile p8 "${p8:-/dev/null}" --slurpfile fb "${firebase:-/dev/null}" \
   '{slug:$slug}
-   + (if $p8 != "" then {apns:{keyId:$keyId,teamId:$teamId,bundleId:$bundle,signingKey:($p8|@base64),production:$production}} else {} end)
+   + (if $p8 != "" then {apns:{keyId:$keyId,teamId:$teamId,bundleId:$bundle,signingKey:($p8|@base64),production:($production == "true")}} else {} end)
    + (if $fb != [] then {fcm:{projectId:$fb[0].project_id,clientEmail:$fb[0].client_email,privateKey:$fb[0].private_key}} else {} end)')
 
-echo "→ register '$slug' on $env  ($url, apns.production=$production)" >&2
+echo "→ register '$slug' on $env  ($url${p8:+, apns.production=$production})" >&2
 
 if [ -n "$dry_run" ]; then
   echo "DRY RUN — would POST $url/v1/tenants  (Authorization: Bearer <redacted>)" >&2
