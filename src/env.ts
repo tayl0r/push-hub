@@ -1,3 +1,4 @@
+import './load-checkout-settings.js' // first: it fills process.env, which the last line parses
 import { z } from 'zod'
 
 // Each listener's port. The deployed ones are fixed outside this repo, so a deployed push-hub refuses to start on any

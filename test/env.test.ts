@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
-import { inspect } from 'node:util'
+import { readFileSync } from 'node:fs'
+import { inspect, parseEnv } from 'node:util'
 import { describe, it, expect } from 'vitest'
 
 // env.ts eager-parses process.env on import; satisfy the required vars first, then import it.
@@ -92,4 +93,9 @@ it('never prints a refused value, since the deploy log is public', () => {
   const { error } = schema.safeParse({ ...base, DATABASE_URL: pasted, PUSH_HUB_CRED_KEY: pasted, PORT: pasted, NODE_ENV: pasted })
   expect(error?.issues.map((i) => i.path[0])).toEqual(expect.arrayContaining(['DATABASE_URL', 'PUSH_HUB_CRED_KEY', 'PORT', 'NODE_ENV']))
   expect(inspect(error, { depth: null })).not.toContain(pasted)
+})
+
+it('.env.example works as it is', () => {
+  const template = parseEnv(readFileSync(new URL('../.env.example', import.meta.url), 'utf8'))
+  expect(schema.parse(template)).toMatchObject({ host: '127.0.0.1', PORT: 3006, METRICS_PORT: 9466 })
 })

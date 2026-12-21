@@ -1,0 +1,22 @@
+# push-hub's own Postgres on a dev machine: `docker compose up -d --wait`. A deployment's compose lives on the server.
+services:
+  postgres:
+    image: postgres:17 # the server's major
+    environment:
+      POSTGRES_DB: pushhub
+      POSTGRES_USER: pushhub
+      POSTGRES_PASSWORD: pushhub
+    ports:
+      # Claimed in vps's port-map.md, and loopback only, since the password is no secret.
+      - "127.0.0.1:5456:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: on a first start Postgres answers on its socket before it's ready.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U pushhub -d pushhub"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pgdata:
