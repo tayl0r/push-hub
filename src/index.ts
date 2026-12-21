@@ -8,7 +8,7 @@ import { buildApp } from './app.js'
 import { setBuildInfo, registerSampledGauges, startMetricsServer } from './metrics.js'
 import { countTokens } from './store.js'
 
-const reporting = initSentry(env)
+const reporting = initSentry(env.GLITCHTIP_DSN)
 
 const registry = new TenantRegistry({ db, credKey: env.PUSH_HUB_CRED_KEY })
 await registry.load() // decrypts + builds every tenant; throws → deploy fails loud on a wrong cred key

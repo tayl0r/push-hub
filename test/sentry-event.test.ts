@@ -56,7 +56,7 @@ const buildEngine = () => ({
 beforeAll(async () => {
   apnsUrl = await listen(apns)
   vi.stubEnv('DEPLOY_ENV', 'development') // not production, the label Sentry gives an event when it's passed none
-  expect(initSentry({ GLITCHTIP_DSN: `http://public@${(await listen(glitchtip)).slice(7)}/1` })).toBe(true)
+  expect(initSentry(`http://public@${(await listen(glitchtip)).slice(7)}/1`)).toBe(true)
   // Event processors run before beforeSend, so this sees what Sentry recorded before the scrub.
   Sentry.addEventProcessor((event) => { recorded.push(structuredClone(event)); return event })
   await db.execute(sql`TRUNCATE TABLE tenants, push_tokens`) // other files' tenants are under other cred keys
