@@ -1,7 +1,7 @@
 import { defineConfig } from 'drizzle-kit'
 import { loadCheckoutSettings } from './src/checkout-settings.js'
 
-loadCheckoutSettings() // fills process.env from this checkout's .env
+loadCheckoutSettings()
 
 export default defineConfig({
   schema: './src/db/schema.ts',

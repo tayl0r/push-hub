@@ -194,7 +194,7 @@ export function startMetricsServer(port: number, host: string): http.Server {
     }
     res.writeHead(404).end()
   })
-  // No 'error' handler: a port it can't open stops push-hub, as the API's does, rather than leaving it up without metrics.
+  // No 'error' handler, on purpose: a port it can't open stops push-hub.
   server.listen(port, host)
   return server
 }

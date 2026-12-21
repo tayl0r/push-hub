@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import { loadCheckoutSettings } from './checkout-settings.js'
 
-// Each listener's port. The deployed ones are fixed outside this repo, so a deployed push-hub refuses to start on any
-// other; the local ones are this app's claims in vps's port-map.md.
+// The deployed ports are fixed outside this repo; the local ones are push-hub's claims in vps's port-map.md.
 const PORTS = {
   PORT: { deployed: 3000, local: 3006, why: 'apps dial push-hub on 3000' },
   METRICS_PORT: { deployed: 9464, local: 9466, why: 'Prometheus scrapes 9464' },
@@ -14,8 +13,8 @@ const TEMPLATE_KEY = "is .env.example's, which is public. Generate the server's 
 const portSetting = z.coerce.number().int().min(1).max(65_535).optional()
 
 export const schema = z.object({
-  // The image sets production, on both environments (SENTRY_ENVIRONMENT tells them apart). Only a missing value
-  // defaults: a blank or misspelt one on a server would otherwise put push-hub on loopback, where no app reaches it.
+  // production on both environments. A blank or misspelt value must not default: on a server that would mean loopback,
+  // where no app reaches push-hub.
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.url(),
   PORT: portSetting,
@@ -45,9 +44,9 @@ export const schema = z.object({
     }
     return value
   }
-  // host has no setting of its own, so nothing on a dev machine can open push-hub to the network.
+  // host is deliberately not a setting: nothing may open a dev machine to the network.
   return { ...val, PORT: port('PORT'), METRICS_PORT: port('METRICS_PORT'), host: deployed ? '0.0.0.0' : '127.0.0.1' }
 })
 
-loadCheckoutSettings() // fills process.env from this checkout's .env
+loadCheckoutSettings()
 export const env = schema.parse(process.env)

@@ -1,4 +1,4 @@
-# push-hub's own Postgres on a dev machine: `docker compose up -d --wait`. A deployment's compose lives on the server.
+# push-hub's own Postgres on a dev machine. A deployment's compose lives on the server.
 services:
   postgres:
     image: postgres:17 # the server's major
@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: pushhub
       POSTGRES_PASSWORD: pushhub
     ports:
-      # Claimed in vps's port-map.md, and loopback only, since the password is no secret.
+      # Claimed in vps's port-map.md. Loopback only, since the password is public.
       - "127.0.0.1:5456:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data

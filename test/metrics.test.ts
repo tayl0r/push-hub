@@ -102,7 +102,7 @@ describe('startMetricsServer', () => {
     await once(blocker, 'listening')
     const { port } = blocker.address() as AddressInfo
     try {
-      // In a child, since the crash is the behaviour. A swallowed error exits 0: nothing else keeps the child alive.
+      // In a child, since the crash is the behaviour. A swallowed error would exit 0.
       const start = `import('./src/metrics.ts').then((m) => m.startMetricsServer(${port}, '127.0.0.1'))`
       const child = spawnSync(process.execPath, ['--import', 'tsx', '-e', start], { encoding: 'utf8', timeout: 10_000 })
       expect(child.status).toBe(1)

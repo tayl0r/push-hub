@@ -27,8 +27,8 @@ EXPOSE 3000 9464
 
 # After pnpm install, which would otherwise skip the devDependencies that the migration needs.
 ENV NODE_ENV=production
-# Files stay root's, so the app can't change the code it runs. Node also loads modules from $HOME/.node_modules, and
-# tsx runs compiled copies it keeps in /tmp, so HOME can't be a folder `node` can write to, and tsx keeps no cache.
+# So the app can't change the code it runs: files stay root's, `node` can't write to HOME (Node loads modules from
+# $HOME/.node_modules), and tsx keeps no compiled copies in /tmp.
 ENV HOME=/nonexistent TSX_DISABLE_CACHE=1
 USER node
 

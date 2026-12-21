@@ -74,9 +74,9 @@ describe('ports and listen address', () => {
   it.each([
     ['NODE_ENV', ''], // blank in a server's .env overrides the image's production
     ['NODE_ENV', 'Production'],
-    ['PORT', ''], // would be port 0, a random one
+    ['PORT', ''],
     ['METRICS_PORT', ''],
-    ['PORT', '70000'], // no listener can open these two
+    ['PORT', '70000'],
     ['METRICS_PORT', '9466.5'],
   ])('refuses %s=%j', (key, value) => {
     expect(schema.safeParse({ ...base, [key]: value }).error?.issues).toEqual([expect.objectContaining({ path: [key] })])
