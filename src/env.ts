@@ -1,5 +1,5 @@
-import './load-checkout-settings.js' // first: it fills process.env, which the last line parses
 import { z } from 'zod'
+import { loadCheckoutSettings } from './checkout-settings.js'
 
 // Each listener's port. The deployed ones are fixed outside this repo, so a deployed push-hub refuses to start on any
 // other; the local ones are this app's claims in vps's port-map.md.
@@ -31,19 +31,17 @@ export const schema = z.object({
 }).transform((val, ctx) => {
   const deployed = val.NODE_ENV === 'production'
   const refuse = (key: string, message: string) => ctx.addIssue({ code: 'custom', path: [key], message: `${key} ${message}` })
-  // Only the image's build sets GIT_COMMIT. Any other NODE_ENV there would leave push-hub up on loopback, unreachable.
+  // Only the image's build sets GIT_COMMIT, so this push-hub is deployed.
   if (!deployed && val.GIT_COMMIT !== 'unknown') {
     refuse('NODE_ENV', `must be production when deployed, dev included, not ${val.NODE_ENV}. Take it out of the server's .env.`)
   }
-  // .env.example's keys are public, so a server's .env copied from it must not start.
   if (deployed && val.PUSH_HUB_ENROLL_KEY === 'local-enroll-key-not-a-secret') refuse('PUSH_HUB_ENROLL_KEY', TEMPLATE_KEY)
   if (deployed && val.PUSH_HUB_CRED_KEY.every((byte) => byte === 0)) refuse('PUSH_HUB_CRED_KEY', TEMPLATE_KEY)
   const port = (key: keyof typeof PORTS) => {
     const fixed = PORTS[key]
     const value = val[key] ?? (deployed ? fixed.deployed : fixed.local)
     if (deployed && value !== fixed.deployed) {
-      refuse(key, `must be ${fixed.deployed} when deployed, not ${value}: ${fixed.why}. ` +
-        `Take ${key} out of the server's .env, or set it to ${fixed.deployed}.`)
+      refuse(key, `must be ${fixed.deployed} when deployed, not ${value}: ${fixed.why}. Take it out of the server's .env.`)
     }
     return value
   }
@@ -51,4 +49,5 @@ export const schema = z.object({
   return { ...val, PORT: port('PORT'), METRICS_PORT: port('METRICS_PORT'), host: deployed ? '0.0.0.0' : '127.0.0.1' }
 })
 
+loadCheckoutSettings() // fills process.env from this checkout's .env
 export const env = schema.parse(process.env)

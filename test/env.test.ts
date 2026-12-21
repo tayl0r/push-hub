@@ -16,6 +16,8 @@ const base = {
   PUSH_HUB_CRED_KEY: 'a'.repeat(64),
 }
 
+const local = { host: '127.0.0.1', PORT: 3006, METRICS_PORT: 9466 }
+
 describe('env schema', () => {
   it('parses a valid config and decodes the cred key to a 32-byte Buffer', () => {
     const parsed = schema.parse(base)
@@ -50,7 +52,6 @@ describe('env schema', () => {
 })
 
 describe('ports and listen address', () => {
-  const local = { host: '127.0.0.1', PORT: 3006, METRICS_PORT: 9466 }
   const deployed = { host: '0.0.0.0', PORT: 3000, METRICS_PORT: 9464 }
 
   it.each([
@@ -109,7 +110,7 @@ describe('.env.example', () => {
   const template = parseEnv(readFileSync(new URL('../.env.example', import.meta.url), 'utf8'))
 
   it('works as it is', () => {
-    expect(schema.parse(template)).toMatchObject({ host: '127.0.0.1', PORT: 3006, METRICS_PORT: 9466 })
+    expect(schema.parse(template)).toMatchObject(local)
   })
 
   it('is refused on a server, for its public keys as well as its ports', () => {

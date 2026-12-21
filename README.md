@@ -93,8 +93,7 @@ pnpm dev
 ```
 
 On a dev machine push-hub answers that machine only: the API at `http://127.0.0.1:3006` and `/metrics` at
-`http://127.0.0.1:9466`. Deployed (`NODE_ENV=production`, which the image sets) it listens on every interface, and
-refuses to start on any ports but 3000 and 9464.
+`http://127.0.0.1:9466`.
 
 ## Configuration
 

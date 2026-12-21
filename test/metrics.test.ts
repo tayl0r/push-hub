@@ -98,7 +98,7 @@ describe('startMetricsServer', () => {
   })
 
   it('a taken port stops the process, naming the address and port', async () => {
-    const blocker = http.createServer(() => {}).listen(0, '127.0.0.1')
+    const blocker = http.createServer().listen(0, '127.0.0.1')
     await once(blocker, 'listening')
     const { port } = blocker.address() as AddressInfo
     try {
