@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
+import { spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -96,23 +97,18 @@ describe('startMetricsServer', () => {
     }
   })
 
-  it('logs and survives a bind failure instead of crashing the process', async () => {
-    const blocker = http.createServer(() => {})
-    blocker.listen(0, '0.0.0.0') // same wildcard address as startMetricsServer -> EADDRINUSE is deterministic cross-platform
+  it('a taken port stops the process, naming the address and port', async () => {
+    const blocker = http.createServer().listen(0, '127.0.0.1')
     await once(blocker, 'listening')
     const { port } = blocker.address() as AddressInfo
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    // Deliberately NO test-side 'error' listener: attaching one would itself prevent the
-    // crash and make this test pass against unfixed code.
-    const server = startMetricsServer(port, '0.0.0.0')
     try {
-      await vi.waitFor(() => expect(errorSpy).toHaveBeenCalledOnce())
-      expect(server.listening).toBe(false)
+      // In a child, since the crash is the behaviour. A swallowed error would exit 0.
+      const start = `import('./src/metrics.ts').then((m) => m.startMetricsServer(${port}, '127.0.0.1'))`
+      const child = spawnSync(process.execPath, ['--import', 'tsx', '-e', start], { encoding: 'utf8', timeout: 10_000 })
+      expect(child.status).toBe(1)
+      expect(child.stderr).toContain(`EADDRINUSE: address already in use 127.0.0.1:${port}`)
     } finally {
-      errorSpy.mockRestore()
-      server.close()
       blocker.close()
-      await once(blocker, 'close')
     }
   })
 })

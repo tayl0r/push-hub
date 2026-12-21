@@ -25,9 +25,11 @@ ENV GIT_COMMIT=$GIT_COMMIT
 
 EXPOSE 3000 9464
 
-# Files stay root's, so the app can't change the code it runs.
-# Node also loads modules from $HOME/.node_modules, so HOME can't be a folder `node` can write to.
-ENV HOME=/nonexistent
+# After pnpm install, which would otherwise skip the devDependencies that the migration needs.
+ENV NODE_ENV=production
+# So the app can't change the code it runs: files stay root's, `node` can't write to HOME (Node loads modules from
+# $HOME/.node_modules), and tsx keeps no compiled copies in /tmp.
+ENV HOME=/nonexistent TSX_DISABLE_CACHE=1
 USER node
 
 # Single-stage on purpose: the deploy migrate step runs `pnpm db:migrate`

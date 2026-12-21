@@ -194,12 +194,7 @@ export function startMetricsServer(port: number, host: string): http.Server {
     }
     res.writeHead(404).end()
   })
-  // Metrics is a side-channel: a bind failure (e.g. EADDRINUSE) must degrade metrics —
-  // Prometheus's `up == 0` on this target is the alert — never crash the API. Without a
-  // listener, Node re-throws the 'error' emit as an uncaught exception and kills the process.
-  server.on('error', (err) => {
-    console.error(`metrics server error (port ${port}); metrics disabled:`, err)
-  })
+  // No 'error' handler, on purpose: a port it can't open stops push-hub.
   server.listen(port, host)
   return server
 }

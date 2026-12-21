@@ -80,6 +80,21 @@ still cleaned up. Fix a configuration fault with `PUT /v1/tenant/credentials`. A
 means push-hub itself failed (database unavailable, an unexpected engine defect) and
 carries no tickets at all.
 
+## Running it locally
+
+Needs Docker, pnpm and Node 22 or later. The copied settings work as they are:
+
+```bash
+pnpm install
+cp .env.example .env
+docker compose up -d --wait   # push-hub's own Postgres
+pnpm db:migrate
+pnpm dev
+```
+
+On a dev machine push-hub answers that machine only: the API at `http://127.0.0.1:3006` and `/metrics` at
+`http://127.0.0.1:9466`.
+
 ## Configuration
 
 push-hub stores tenants in Postgres (provider credentials encrypted at rest), not in
@@ -90,7 +105,7 @@ env config. A running deployment needs two secrets beyond its database URL:
 | `PUSH_HUB_ENROLL_KEY` | deploy/agent | Registration-only. Authorizes `POST /v1/tenants` to claim a **new, unclaimed** slug — nothing else. Generate with `openssl rand -hex 24`. Keep it in the deploy/agent plane, not in each app's runtime env. |
 | `PUSH_HUB_CRED_KEY` | server | 32-byte (64 hex char) AES-256-GCM key encrypting tenant creds at rest. Generate with `openssl rand -hex 32`. **Must be stable per environment forever** — changing it makes existing encrypted creds unrecoverable (the service fails to boot, by design). dev and prod get their own keys. |
 
-See `.env.example` for the full set. There is no `PUSH_HUB_TENANTS` — tenants self-register.
+See `deploy/.env.example` for the full set. There is no `PUSH_HUB_TENANTS` — tenants self-register.
 
 Each deployment's compose lives on the server at `/opt/apps/<dir>/docker-compose.yml` and is
 authoritative (vps `docs/adr/0002`).

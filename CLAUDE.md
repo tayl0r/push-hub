@@ -2,7 +2,7 @@
 
 ## Local checks
 
-**Local checks: `pnpm verify`.** It runs the TypeScript build (`tsc`) and the vitest suite. Run it before calling a PR ready: no workflow runs on pull requests. The deploy runs the same command before it builds, so a red check stops the deploy. Needs a test Postgres at `TEST_DATABASE_URL`, exported (vitest doesn't read `.env`), and the suite migrates it itself. The `register-tenant.sh` test also needs bash, jq ≥ 1.6 and curl on `PATH`. A throwaway Postgres on a random local port, which claims nothing in vps `port-map.md`:
+**Local checks: `pnpm verify`.** It runs the TypeScript build (`tsc`) and the vitest suite. Run it before calling a PR ready: no workflow runs on pull requests. The deploy runs the same command before it builds, so a red check stops the deploy. Needs a test Postgres at `TEST_DATABASE_URL`, exported (the tests' database address never comes from `.env`), and the suite migrates it itself. The `register-tenant.sh` test also needs bash, jq ≥ 1.6 and curl on `PATH`. A throwaway Postgres on a random local port, which claims nothing in vps `port-map.md`:
 
 ```bash
 pg=push-hub-test-pg-${PWD##*/}   # one per checkout, so parallel worktrees never share (and TRUNCATE) one DB
@@ -11,9 +11,13 @@ until docker exec $pg pg_isready -h 127.0.0.1 -U postgres -d pushhub_test >/dev/
 TEST_DATABASE_URL=postgres://postgres:postgres@$(docker port $pg 5432/tcp)/pushhub_test pnpm verify
 ```
 
-### Test servers bind the address they dial
+**Test servers bind the address they dial.** `listen(0, '127.0.0.1')` — never a wildcard, and both a bare `listen(0)` and an explicit `listen(0, '0.0.0.0')` are wildcards. A wildcard bind can be handed a port another process on the dev machine already holds on `127.0.0.1`, and that process answers instead — surfacing as an assertion failure, never a network error. `listen(0, host)` binds **asynchronously**, so `await once(server, 'listening')` before reading `.address()` or handing the server to supertest. Bind once per file, close it in `afterAll`. Full rationale: `vps/DEPLOY.md` § Test servers bind the address they dial.
 
-Bind test listeners to the same address the client calls. A wildcard listener can share an ephemeral port with a more specific listener on macOS/BSD, where a request to loopback then reaches the wrong process. For loopback tests, bind to `127.0.0.1`, wait for `listening`, and read the assigned port. For the deliberate bind-failure test, the blocker and metrics listener must instead use the same wildcard address.
+## Local dev ports
+
+Set up a checkout with README.md § Running it locally; the rules behind it are vps's `DEPLOY.md` (tayl0r/vps) § Setting up a checkout.
+
+**Claim every host port this app binds in `vps/port-map.md` before using it.** That file is the authority; an unlisted port is unclaimed even if it happens to work. This covers **every** binding, not just compose `ports:` — a `PORT=3002` in `.env.example` and a `process.env.WEB_PORT || 5173` in `vite.config.ts` are exactly as collision-prone and harder to spot. Write the claimed number **literally in compose** (`ports: ["5438:5432"]`), since `.env`/`.envrc` aren't committed and a fresh clone otherwise lands on the shared `5432`/`3000`. Not `"${DB_PORT:-5438}:5432"` — compose resolves that from the shell, so an unrelated project exporting `DB_PORT` (setpiece does, via direnv) silently moves your container. A variable is only justified when one repo has two live checkouts, and then it needs a non-colliding name. Ports are **one pool**: if this app takes 5437 nothing else on the machine can bind it, whatever the service. A collision is usually silent — an unrelated project's database or API answers, and if the ends are compatible you read and write it with no error. Better still, bind nothing: an app whose database is only reached from inside its own compose project needs no `ports:` block and no claim. **`PORT` and `METRICS_PORT` are special** — deployed they must be 3000 and 9464 in every app (Traefik routing and Prometheus discovery), so a differing local value needs a `NODE_ENV=production` guard in the env schema that refuses to boot, or you have swapped a loud local collision for a silent production one. Full rationale: `vps/DEPLOY.md` § Local dev ports.
 
 ## Deploy & branch policy
 
