@@ -39,10 +39,13 @@ describe('env schema', () => {
     expect(schema.parse(base).GIT_COMMIT).toBe('unknown')
   })
 
-  it('coerces METRICS_PORT from a string and reads GIT_COMMIT', () => {
-    const parsed = schema.parse({ ...base, METRICS_PORT: '9500', GIT_COMMIT: 'abc123' })
+  it('coerces METRICS_PORT from a string', () => {
+    const parsed = schema.parse({ ...base, METRICS_PORT: '9500' })
     expect(parsed.METRICS_PORT).toBe(9500)
-    expect(parsed.GIT_COMMIT).toBe('abc123')
+  })
+
+  it('reads GIT_COMMIT', () => {
+    expect(schema.parse({ ...base, NODE_ENV: 'production', GIT_COMMIT: 'abc123' }).GIT_COMMIT).toBe('abc123')
   })
 })
 
@@ -76,6 +79,11 @@ describe('ports and listen address', () => {
     expect(schema.safeParse({ ...base, [key]: value }).error?.issues).toEqual([expect.objectContaining({ path: [key] })])
   })
 
+  it.each(['development', 'test'])('refuses NODE_ENV=%s in the image, where it would listen on loopback', (NODE_ENV) => {
+    const { error } = schema.safeParse({ ...base, NODE_ENV, GIT_COMMIT: 'abc123' })
+    expect(error?.issues).toEqual([expect.objectContaining({ path: ['NODE_ENV'] })])
+  })
+
   it('has no setting that opens a dev machine to the network', () => {
     expect(schema.parse({ ...base, HOST: '0.0.0.0', host: '0.0.0.0' }).host).toBe('127.0.0.1')
   })
@@ -95,7 +103,15 @@ it('never prints a refused value, since the deploy log is public', () => {
   expect(inspect(error, { depth: null })).not.toContain(pasted)
 })
 
-it('.env.example works as it is', () => {
+describe('.env.example', () => {
   const template = parseEnv(readFileSync(new URL('../.env.example', import.meta.url), 'utf8'))
-  expect(schema.parse(template)).toMatchObject({ host: '127.0.0.1', PORT: 3006, METRICS_PORT: 9466 })
+
+  it('works as it is', () => {
+    expect(schema.parse(template)).toMatchObject({ host: '127.0.0.1', PORT: 3006, METRICS_PORT: 9466 })
+  })
+
+  it('is refused on a server, for its public keys as well as its ports', () => {
+    const { error } = schema.safeParse({ ...template, NODE_ENV: 'production' })
+    expect(error?.issues.map((i) => i.path[0]).sort()).toEqual(['METRICS_PORT', 'PORT', 'PUSH_HUB_CRED_KEY', 'PUSH_HUB_ENROLL_KEY'])
+  })
 })
