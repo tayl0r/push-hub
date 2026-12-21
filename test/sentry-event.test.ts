@@ -55,7 +55,8 @@ const buildEngine = () => ({
 
 beforeAll(async () => {
   apnsUrl = await listen(apns)
-  expect(initSentry({ GLITCHTIP_DSN: `http://public@${(await listen(glitchtip)).slice(7)}/1`, SENTRY_ENVIRONMENT: 'test' })).toBe(true)
+  vi.stubEnv('DEPLOY_ENV', 'development') // not production, the label Sentry gives an event when it's passed none
+  expect(initSentry({ GLITCHTIP_DSN: `http://public@${(await listen(glitchtip)).slice(7)}/1` })).toBe(true)
   // Event processors run before beforeSend, so this sees what Sentry recorded before the scrub.
   Sentry.addEventProcessor((event) => { recorded.push(structuredClone(event)); return event })
   await db.execute(sql`TRUNCATE TABLE tenants, push_tokens`) // other files' tenants are under other cred keys
@@ -107,6 +108,7 @@ describe('the events GlitchTip receives', () => {
     expect(sent).toContain('"method":"POST"')
     expect(sent).toContain('/v1/tenants')
     expect(sent).toContain('test-agent') // an allowed header still arrives
+    expect(sent).toContain('"environment":"development"') // the deployment, which picks the alerts channel
     for (const s of [enrollKey, cookie, query, signingKey]) expect(sent).not.toContain(s)
     expect(sent).not.toContain('"type":"transaction"')
   })

@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/node'
+import { resolveDeployment } from './deployment.js'
 
 // The only request headers an event keeps. Sentry records Authorization as is, and it carries the enroll key or
 // a tenant API key, so everything else is dropped: an allowlist, which a new header or SDK version can't widen.
@@ -6,11 +7,11 @@ const KEPT_HEADERS = new Set(['user-agent', 'content-type', 'content-length', 'a
 const noQuery = (url: string) => url.split(/[?#]/)[0]
 
 /** Starts error tracking. Without a DSN it's a no-op that returns false, so local runs and tests never report. */
-export function initSentry(env: { GLITCHTIP_DSN: string; SENTRY_ENVIRONMENT: string }): boolean {
+export function initSentry(env: { GLITCHTIP_DSN: string }): boolean {
   if (!env.GLITCHTIP_DSN) return false
   Sentry.init({
     dsn: env.GLITCHTIP_DSN,
-    environment: env.SENTRY_ENVIRONMENT,
+    environment: resolveDeployment(process.env),
     sendDefaultPii: false,
     // Tenant-route bodies are provider credentials: a body never read can't leak.
     integrations: [Sentry.httpIntegration({ maxIncomingRequestBodySize: 'none' })],

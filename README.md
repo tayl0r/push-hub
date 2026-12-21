@@ -108,7 +108,9 @@ env config. A running deployment needs two secrets beyond its database URL:
 See `deploy/.env.example` for the full set. There is no `PUSH_HUB_TENANTS` — tenants self-register.
 
 Each deployment's compose lives on the server at `/opt/apps/<dir>/docker-compose.yml` and is
-authoritative (vps `docs/adr/0002`).
+authoritative (vps `docs/adr/0002`). It sets `DEPLOY_ENV` (which environment this
+is: `development` on dev, `production` on prod) and `NODE_ENV: production` on both, so no `.env` line can change
+either (vps `DEPLOY.md` § Environments).
 
 ### Registering a tenant (self-service)
 
