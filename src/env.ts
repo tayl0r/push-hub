@@ -25,14 +25,13 @@ export const schema = z.object({
     .regex(/^[0-9a-f]{64}$/i, 'PUSH_HUB_CRED_KEY must be 64 hex chars (32 bytes)')
     .transform((s) => Buffer.from(s, 'hex')),
   GLITCHTIP_DSN: z.string().default(''),
-  SENTRY_ENVIRONMENT: z.string().default('development'),
   GIT_COMMIT: z.string().default('unknown'),
 }).transform((val, ctx) => {
   const deployed = val.NODE_ENV === 'production'
   const refuse = (key: string, message: string) => ctx.addIssue({ code: 'custom', path: [key], message: `${key} ${message}` })
   // Only the image's build sets GIT_COMMIT, so this push-hub is deployed.
   if (!deployed && val.GIT_COMMIT !== 'unknown') {
-    refuse('NODE_ENV', `must be production when deployed, dev included, not ${val.NODE_ENV}. Take it out of the server's .env.`)
+    refuse('NODE_ENV', `must be production when deployed, dev included, not ${val.NODE_ENV}. Set it in the server's compose file, not its .env.`)
   }
   if (deployed && val.PUSH_HUB_ENROLL_KEY === 'local-enroll-key-not-a-secret') refuse('PUSH_HUB_ENROLL_KEY', TEMPLATE_KEY)
   if (deployed && val.PUSH_HUB_CRED_KEY.every((byte) => byte === 0)) refuse('PUSH_HUB_CRED_KEY', TEMPLATE_KEY)

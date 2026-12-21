@@ -72,7 +72,7 @@ describe('ports and listen address', () => {
   })
 
   it.each([
-    ['NODE_ENV', ''], // blank in a server's .env overrides the image's production
+    ['NODE_ENV', ''], // a blank overrides the image's production
     ['NODE_ENV', 'Production'],
     ['PORT', ''],
     ['METRICS_PORT', ''],
