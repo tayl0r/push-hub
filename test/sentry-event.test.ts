@@ -55,7 +55,7 @@ const buildEngine = () => ({
 
 beforeAll(async () => {
   apnsUrl = await listen(apns)
-  vi.stubEnv('DEPLOY_ENV', 'development') // not production, the label Sentry gives an event when it's passed none
+  vi.stubEnv('DEPLOY_ENV', 'development') // not 'production', which is also Sentry's default
   expect(initSentry(`http://public@${(await listen(glitchtip)).slice(7)}/1`)).toBe(true)
   // Event processors run before beforeSend, so this sees what Sentry recorded before the scrub.
   Sentry.addEventProcessor((event) => { recorded.push(structuredClone(event)); return event })
