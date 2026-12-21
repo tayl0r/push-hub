@@ -10,13 +10,16 @@ const PORTS = {
 
 const TEMPLATE_KEY = "is .env.example's, which is public. Generate the server's own: deploy/.env.example says how."
 
+// min(1): a blank PORT= coerces to 0, a random port.
+const portSetting = z.coerce.number().int().min(1).max(65_535).optional()
+
 export const schema = z.object({
   // The image sets production, on both environments (SENTRY_ENVIRONMENT tells them apart). Only a missing value
   // defaults: a blank or misspelt one on a server would otherwise put push-hub on loopback, where no app reaches it.
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.url(),
-  PORT: z.coerce.number().min(1).optional(), // min(1): a blank PORT= coerces to 0, a random port
-  METRICS_PORT: z.coerce.number().min(1).optional(),
+  PORT: portSetting,
+  METRICS_PORT: portSetting,
   PUSH_HUB_ENROLL_KEY: z.string().min(1),
   PUSH_HUB_CRED_KEY: z
     .string()

@@ -75,6 +75,8 @@ describe('ports and listen address', () => {
     ['NODE_ENV', 'Production'],
     ['PORT', ''], // would be port 0, a random one
     ['METRICS_PORT', ''],
+    ['PORT', '70000'], // no listener can open these two
+    ['METRICS_PORT', '9466.5'],
   ])('refuses %s=%j', (key, value) => {
     expect(schema.safeParse({ ...base, [key]: value }).error?.issues).toEqual([expect.objectContaining({ path: [key] })])
   })
