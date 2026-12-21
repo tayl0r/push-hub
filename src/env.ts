@@ -1,8 +1,19 @@
 import { z } from 'zod'
 
+// Each listener's port. The deployed ones are fixed outside this repo, so a deployed push-hub refuses to start on any
+// other; the local ones are this app's claims in vps's port-map.md.
+const PORTS = {
+  PORT: { deployed: 3000, local: 3006, why: 'apps dial push-hub on 3000' },
+  METRICS_PORT: { deployed: 9464, local: 9466, why: 'Prometheus scrapes 9464' },
+}
+
 export const schema = z.object({
+  // The image sets production, on both environments (SENTRY_ENVIRONMENT tells them apart). Only a missing value
+  // defaults: a blank or misspelt one on a server would otherwise put push-hub on loopback, where no app reaches it.
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.url(),
-  PORT: z.coerce.number().default(3000),
+  PORT: z.coerce.number().min(1).optional(), // min(1): a blank PORT= coerces to 0, a random port
+  METRICS_PORT: z.coerce.number().min(1).optional(),
   PUSH_HUB_ENROLL_KEY: z.string().min(1),
   PUSH_HUB_CRED_KEY: z
     .string()
@@ -10,8 +21,24 @@ export const schema = z.object({
     .transform((s) => Buffer.from(s, 'hex')),
   GLITCHTIP_DSN: z.string().default(''),
   SENTRY_ENVIRONMENT: z.string().default('development'),
-  METRICS_PORT: z.coerce.number().default(9464),
   GIT_COMMIT: z.string().default('unknown'),
+}).transform((val, ctx) => {
+  const deployed = val.NODE_ENV === 'production'
+  const port = (key: keyof typeof PORTS) => {
+    const fixed = PORTS[key]
+    const value = val[key] ?? (deployed ? fixed.deployed : fixed.local)
+    if (deployed && value !== fixed.deployed) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `${key} must be ${fixed.deployed} when deployed, not ${value}: ${fixed.why}. ` +
+          `Take ${key} out of the server's .env, or set it to ${fixed.deployed}.`,
+      })
+    }
+    return value
+  }
+  // host has no setting of its own, so nothing on a dev machine can open push-hub to the network.
+  return { ...val, PORT: port('PORT'), METRICS_PORT: port('METRICS_PORT'), host: deployed ? '0.0.0.0' : '127.0.0.1' }
 })
 
 export const env = schema.parse(process.env)

@@ -43,6 +43,14 @@ _Avoid_: certificates, push keys, creds (in prose)
 One of push-hub's two deployments, dev or prod, each with its own database, enroll key and cred key.
 _Avoid_: server (alone)
 
+**Deployed**:
+Running on the server as one of the two environments, dev included.
+_Avoid_: production, in production (a deployed dev push-hub isn't prod)
+
+**Dev machine**:
+A developer's own computer, where push-hub runs from a checkout. Never the dev environment.
+_Avoid_: development, dev (alone), local environment
+
 **APNs server**:
 Which of Apple's two push servers, production or sandbox, a tenant's APNs credentials send to. The iOS app's build
 decides it (TestFlight and App Store builds: production; Xcode debug builds: sandbox), never push-hub's environment.
