@@ -35,4 +35,8 @@ USER node
 # Single-stage on purpose: the deploy migrate step runs `pnpm db:migrate`
 # (tsx src/migrate.ts) against this same image, so devDependencies and src/
 # must stay in the final image — do not slim this to a prod-deps-only stage.
+
+# Not 127.0.0.1: ask where Traefik does (tayl0r/vps DEPLOY.md § Health check).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --start-interval=1s --retries=3 \
+  CMD node -e "fetch('http://'+os.hostname()+':3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
 CMD ["node", "dist/index.js"]
