@@ -171,7 +171,7 @@ describe('the events GlitchTip receives', () => {
 
   it('drops an event whose scrub throws, rather than sending it unscrubbed', () => {
     const beforeSend = Sentry.getClient()!.getOptions().beforeSend!
-    const event = { request: { get headers(): never { throw new Error('unreadable') } } } as Sentry.ErrorEvent
+    const event: Sentry.ErrorEvent = { type: undefined, request: { get headers(): never { throw new Error('unreadable') } } }
     expect(beforeSend(event, {})).toBeNull()
   })
 })

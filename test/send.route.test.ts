@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import Fastify from 'fastify'
+import Fastify, { type FastifyBaseLogger } from 'fastify'
 import { sql } from 'drizzle-orm'
 import { hashKey } from '../src/auth.js'
 import { sendRoutes } from '../src/routes/send.js'
@@ -20,7 +20,8 @@ const registry: TenantLookup = { byKeyHash: (h) => (h === tenant.apiKeyHash ? te
 
 // Stub satisfying Fastify v5's loggerInstance contract; child() returns itself so req.log
 // IS this object and the route's log calls land on these spies with raw, unserialized args.
-const log = {
+const log: FastifyBaseLogger = {
+  level: 'info', silent: vi.fn(),
   info: vi.fn(), error: vi.fn(), debug: vi.fn(), fatal: vi.fn(), warn: vi.fn(), trace: vi.fn(),
   child() { return log },
 }
@@ -32,7 +33,7 @@ function app() {
 }
 beforeEach(async () => { await db.execute(sql`TRUNCATE TABLE push_tokens`); engine.send.mockReset() })
 
-async function inject(body: unknown) {
+async function inject(body: object) {
   return app().inject({ method: 'POST', url: '/v1/send', headers: { authorization: 'Bearer key' }, payload: body })
 }
 

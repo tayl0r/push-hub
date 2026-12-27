@@ -9,8 +9,8 @@ vi.mock('apns2', () => {
   class ApnsError extends Error {
     statusCode: number
     notification: any
-    response: { reason: string; timestamp?: number }
-    constructor(props: { statusCode: number; notification?: any; response: { reason: string; timestamp?: number } }) {
+    response: { reason: string; timestamp: number }
+    constructor(props: { statusCode: number; notification?: any; response: { reason: string; timestamp: number } }) {
       super(`APNS Error: ${props.statusCode} - ${props.response.reason}`)
       this.statusCode = props.statusCode
       this.notification = props.notification
@@ -32,9 +32,9 @@ vi.mock('apns2', () => {
 import { ApnsTransport } from '../../src/engine/apns.js'
 import { ApnsError, Priority } from 'apns2'
 
-// helper mirroring `new ApnsError({ statusCode, notification, response: { reason } })`
+// helper mirroring `new ApnsError({ statusCode, notification, response: { reason, timestamp } })`
 const apnsError = (reason: string, statusCode: number) =>
-  new ApnsError({ statusCode, notification: {} as any, response: { reason } })
+  new ApnsError({ statusCode, notification: {} as any, response: { reason, timestamp: 0 } })
 
 // base64 of a dummy PEM so the constructor's structural check passes
 const p8 = Buffer.from('-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----').toString('base64')
