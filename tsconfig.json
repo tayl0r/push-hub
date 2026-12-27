@@ -1,5 +1,5 @@
 {
-  // No "include": every .ts file in the repo is checked, so a new folder can't be missed. tsconfig.build.json narrows it to src.
+  // No "include": every .ts file in the repo is checked, so a new folder can't be missed.
   "compilerOptions": {
     "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
     "strict": true, "skipLibCheck": true, "noEmit": true,

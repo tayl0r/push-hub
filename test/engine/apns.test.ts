@@ -3,36 +3,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const send = vi.fn()
 const construct = vi.fn()
 const destroy = vi.fn(async () => {})
-vi.mock('apns2', () => {
-  // Faithful to apns2 v12: constructed with a single props object, `reason`/`timestamp`
-  // are getters over `response`. Production only ever reads `.reason`.
-  class ApnsError extends Error {
-    statusCode: number
-    notification: any
-    response: { reason: string; timestamp: number }
-    constructor(props: { statusCode: number; notification?: any; response: { reason: string; timestamp: number } }) {
-      super(`APNS Error: ${props.statusCode} - ${props.response.reason}`)
-      this.statusCode = props.statusCode
-      this.notification = props.notification
-      this.response = props.response
-    }
-    get reason() { return this.response.reason }
-    get timestamp() { return this.response.timestamp }
-  }
-  return {
-    ApnsClient: class { send = send; destroy = destroy; constructor(props: any) { construct(props) } },
-    Notification: class { constructor(public deviceToken: string, public options: any) {} },
-    Priority: { immediate: 10, throttled: 5 },
-    PushType: { alert: 'alert' },
-    Errors: {},
-    ApnsError,
-  }
-})
+// Only the network client is faked, so an apns2 update that changes its errors or notifications fails here.
+vi.mock('apns2', async (importOriginal) => ({
+  ...await importOriginal<typeof import('apns2')>(),
+  ApnsClient: class { send = send; destroy = destroy; constructor(props: any) { construct(props) } },
+}))
 
 import { ApnsTransport } from '../../src/engine/apns.js'
 import { ApnsError, Priority } from 'apns2'
 
-// helper mirroring `new ApnsError({ statusCode, notification, response: { reason, timestamp } })`
 const apnsError = (reason: string, statusCode: number) =>
   new ApnsError({ statusCode, notification: {} as any, response: { reason, timestamp: 0 } })
 
