@@ -169,6 +169,10 @@ scripts/update-tenant-credentials.sh my-app --env prod --network <docker-net> \
 A provider the update doesn't name is kept. One it names is replaced whole, so fixing a wrong `production` takes all
 five APNs options again, the `.p8` included. `--drop-apns` or `--drop-fcm` takes a provider away, but never the last one.
 
+Check a new block against the app's build before sending it, since the script's `✓` doesn't. With a wrong bundle id or
+`production`, or a service account from another Firebase project than the build's, the next send gets each of that
+provider's device tokens refused as dead, and push-hub deletes them.
+
 The request it sends, for anyone calling the API another way, who must keep the keys out of argv just the same:
 
 ```

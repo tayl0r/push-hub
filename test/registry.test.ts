@@ -106,6 +106,23 @@ describe('TenantRegistry', () => {
     await expect(r.updateCredentials(r.byKeyHash(hashKey(apiKey))!, { fcm: { projectId: 'p', clientEmail: 'e', privateKey: 'k' } })).rejects.toThrow('restart push-hub')
   })
 
+  it('updateCredentials refuses to overwrite a row another update changed since it was read', async () => {
+    const r = registry()
+    const { apiKey } = await r.register({ slug: 'team-comm', apns })
+    const stale = await db.select().from(tenants)
+    const fcm = { projectId: 'p', clientEmail: 'e', privateKey: 'k' }
+    await r.updateCredentials(r.byKeyHash(hashKey(apiKey))!, { fcm })
+    const saved = await db.select().from(tenants)
+    const spy = vi.spyOn(db, 'select').mockImplementationOnce((() => ({ from: () => ({ where: async () => stale }) })) as any)
+
+    await expect(r.updateCredentials(r.byKeyHash(hashKey(apiKey))!, { apns: { ...apns, keyId: 'K2' } })).rejects.toThrow('run it again')
+
+    spy.mockRestore()
+    expect(await db.select().from(tenants)).toEqual(saved)
+    expect(engines[2].close).toHaveBeenCalledTimes(1)                  // the engine it built is torn down
+    expect(r.byKeyHash(hashKey(apiKey))!.engine).toBe(engines[1])      // the first update's engine keeps serving
+  })
+
   it('closes the engine it built when the UPDATE fails, leaving the map entry unchanged (no leak on 500)', async () => {
     const r = registry()
     const { apiKey } = await r.register({ slug: 'team-comm', apns })   // engines[0] — the old engine, stays open

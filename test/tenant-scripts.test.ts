@@ -257,6 +257,8 @@ describe('update-tenant-credentials.sh', () => {
     ['APNs given and dropped', () => [...apnsArgs, '--drop-apns', ...bareKey()], 'both given and dropped'],
     ['FCM given and dropped', () => [...fcmArgs, '--drop-fcm', ...bareKey()], 'both given and dropped'],
     ['both dropped', () => ['--drop-apns', '--drop-fcm', ...bareKey()], 'only one provider'],
+    ['--production without the rest of the APNs block', () => [...fcmArgs, '--production', 'true', ...bareKey()], 'APNs needs all of'],
+    ['an empty option value', () => ['--firebase', '', '--drop-apns', ...bareKey()], 'missing value for --firebase'],
     ['no --api-key-file', () => fcmArgs, '--api-key-file <file> is required'],
     ['a file with no tenant API key line', () => [...fcmArgs, ...envFile(`OTHER_KEY=${apiKey}\n`)], 'app.env needs exactly one line'],
     ['a quoted key', () => [...fcmArgs, ...envFile(`PUSH_HUB_API_KEY="${apiKey}"\n`)], 'app.env needs exactly one line'],

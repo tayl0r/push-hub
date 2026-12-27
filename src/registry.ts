@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import {
   createPushService,
   type ApnsConfig,
@@ -98,9 +98,12 @@ export class TenantRegistry implements TenantLookup {
     const credsEncrypted = encrypt(this.credKey, JSON.stringify(creds))
     const engine = this.buildOrThrow(creds)                           // engine built last — nothing throwing sits between this and the teardown try
     try {
-      await dbTimed('tenant_update', () => this.db.update(tenants).set({ credsEncrypted, updatedAt: new Date() }).where(eq(tenants.apiKeyHash, tenant.apiKeyHash)))
+      // Only over the row as read: another update since then would otherwise be undone, though it answered 200.
+      const saved = await dbTimed<any[]>('tenant_update', () => this.db.update(tenants).set({ credsEncrypted, updatedAt: new Date() })
+        .where(and(eq(tenants.apiKeyHash, tenant.apiKeyHash), eq(tenants.credsEncrypted, row.credsEncrypted))).returning({ slug: tenants.slug }))
+      if (!saved.length) throw new Error(`${tenant.slug}'s stored credentials or key changed during this update, so it wasn't saved; run it again`)
     } catch (err) {
-      await engine.close().catch(() => {}) // don't leak the engine we built if the UPDATE failed
+      await engine.close().catch(() => {}) // don't leak the engine we built if the UPDATE failed or matched no row
       throw err
     }
     const previous = this.byHash.get(tenant.apiKeyHash)

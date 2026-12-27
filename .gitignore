@@ -2,5 +2,9 @@ node_modules
 dist
 *.log
 .env
+# provider keys, which the README's commands read from the working directory (this repo is public)
+*.p8
+*service-account*.json
+*firebase-adminsdk*.json
 # runbook/handoff docs stay local — they reference private infra (the engine repo committed spec+plan but no handoff)
 docs/superpowers/*-handoff.md

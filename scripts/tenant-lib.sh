@@ -17,8 +17,9 @@ curl_image=curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d19070
 die() { echo "error: $*" >&2; exit 1; }
 
 # each value flag requires a following argument that isn't another flag, so a forgotten value can't
-# swallow the next option (`--production --dry-run` would otherwise send for real)
-need_val() { [ $# -ge 2 ] && [[ $2 != --* && $2 != -h ]] || die "missing value for $1"; }
+# swallow the next option (`--production --dry-run` would otherwise send for real), nor an empty one
+# (an unset variable), which would read as the option not given
+need_val() { [ $# -ge 2 ] && [[ -n $2 && $2 != --* && $2 != -h ]] || die "missing value for $1"; }
 
 # prints the calling script's header comment
 show_help() { awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$0"; }
@@ -62,9 +63,9 @@ check_request() {
     *)    die "--env must be dev or prod" ;;
   esac
 
-  if [ -n "$p8$key_id$team_id$bundle" ]; then
+  if [ -n "$p8$key_id$team_id$bundle$production" ]; then
     [ -n "$p8" ] && [ -n "$key_id" ] && [ -n "$team_id" ] && [ -n "$bundle" ] \
-      || die "APNs needs all of --p8 --key-id --team-id --bundle"
+      || die "APNs needs all of --p8 --key-id --team-id --bundle --production"
     [ "$production" = true ] || [ "$production" = false ] || die "APNs needs --production true|false: which APNs server the app's build uses (true: TestFlight or App Store; false: an Xcode debug build), the same in every environment"
     [ -f "$p8" ] || die "no such .p8 file: $p8"
     grep -q -- 'BEGIN PRIVATE KEY' "$p8" || die "$p8 doesn't look like a .p8 (no 'BEGIN PRIVATE KEY')"
@@ -77,8 +78,6 @@ check_request() {
     jq -e '.client_email' < "$firebase" >/dev/null || die "firebase json: missing client_email"
     jq -e '.private_key'  < "$firebase" >/dev/null || die "firebase json: missing private_key"
   fi
-
-  [ -n "$p8" ] || [ -z "$production" ] || echo "note: --production is ignored with no APNs block" >&2
 }
 
 # Prints the request body: the slug and each provider given. jq reads the provider files itself so no key
