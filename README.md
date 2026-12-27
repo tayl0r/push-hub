@@ -122,7 +122,7 @@ from where it's kept rather than typed on the command line, where shell history 
 ```bash
 scripts/register-tenant.sh my-app --env prod --network <docker-net> \
   --p8 AuthKey_XXXX.p8 --key-id <id> --team-id <id> --bundle com.example.myapp --production true \
-  --firebase service-account.json --api-key-out <new file>
+  --firebase service-account.json --api-key-out my-app.key
 ```
 
 The request it sends, for anyone calling the API another way, who must keep the keys out of argv just the same:
@@ -183,7 +183,7 @@ PATCH /v1/tenant/credentials        Authorization: Bearer <tenant API key>
 ```
 
 A tenant's API key manages **only its own** tenant. Key rotation / deregistration are operator actions. To rotate,
-`scripts/new-tenant-key.sh my-app --api-key-out <new file>` writes the new key only to that new mode-600 file and
+`scripts/new-tenant-key.sh my-app --api-key-out my-app.key` writes the new key only to that new mode-600 file and
 prints its hash and the SQL to apply, and then the container needs a restart.
 
 ## Adopting push-hub in an app
