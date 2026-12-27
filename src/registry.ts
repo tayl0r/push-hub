@@ -4,6 +4,7 @@ import {
   createPushService,
   type ApnsConfig,
   type FcmConfig,
+  type Provider,
   type PushService,
   type PushServiceConfig,
 } from './engine/index.js'
@@ -19,6 +20,12 @@ export interface Tenant {
   slug: string
   apiKeyHash: string
   engine: PushService
+}
+
+// A credentials update: a provider left out is kept, null drops it, a block replaces it whole.
+export interface CredentialsUpdate {
+  apns?: ApnsConfig | null
+  fcm?: FcmConfig | null
 }
 
 export interface TenantLookup {
@@ -78,7 +85,16 @@ export class TenantRegistry implements TenantLookup {
     return { slug: input.slug, apiKey }
   }
 
-  async updateCredentials(tenant: Tenant, creds: PushServiceConfig): Promise<void> {
+  // Returns the providers the tenant has after the update.
+  async updateCredentials(tenant: Tenant, update: CredentialsUpdate): Promise<Provider[]> {
+    if (update.apns === undefined && update.fcm === undefined) throw new InvalidCreds('nothing to change: send apns, fcm or both')
+    const [row] = await dbTimed<any[]>('tenant_select', () => this.db.select().from(tenants).where(eq(tenants.apiKeyHash, tenant.apiKeyHash)))
+    if (!row) throw new Error(`no stored tenant has this key; if ${tenant.slug}'s key was rotated, restart push-hub and use the new one`)
+    const stored = JSON.parse(decrypt(this.credKey, row.credsEncrypted)) as PushServiceConfig
+    const creds: PushServiceConfig = {
+      apns: update.apns === undefined ? stored.apns : update.apns ?? undefined,
+      fcm: update.fcm === undefined ? stored.fcm : update.fcm ?? undefined,
+    }
     const credsEncrypted = encrypt(this.credKey, JSON.stringify(creds))
     const engine = this.buildOrThrow(creds)                           // engine built last — nothing throwing sits between this and the teardown try
     try {
@@ -90,6 +106,7 @@ export class TenantRegistry implements TenantLookup {
     const previous = this.byHash.get(tenant.apiKeyHash)
     this.byHash.set(tenant.apiKeyHash, { ...tenant, engine })
     await previous?.engine.close().catch(() => {}) // close the replaced engine; a close failure must not 500 a succeeded update
+    return (['apns', 'fcm'] as const).filter((p) => creds[p])
   }
 
   // require ≥1 provider and a buildable provider set; both failures surface as InvalidCreds (→ 400).

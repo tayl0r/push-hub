@@ -76,7 +76,8 @@ configuration fault (expired `.p8`, revoked service account, bad topic) and a pr
 tenant has not configured yet both come back as `200` with `error` tickets carrying the reason
 (`"ExpiredProviderToken"`, `"provider not configured"`), **not** a `500`; a fault on one provider
 never discards the other provider's delivered results, and dead tokens in the same batch are
-still cleaned up. Fix a configuration fault with `PUT /v1/tenant/credentials`. A `5xx` from `/v1/send`
+still cleaned up. Fix a configuration fault with a credentials update
+([Fixing bad credentials](#fixing-bad-credentials)). A `5xx` from `/v1/send`
 means push-hub itself failed (database unavailable, an unexpected engine defect) and
 carries no tickets at all.
 
@@ -115,7 +116,8 @@ and `NODE_ENV` (`production` on both), so no `.env` line can change either (vps 
 
 An agent provisioning an app registers it once with the enroll key, through `scripts/register-tenant.sh`, run
 where push-hub is reachable. It keeps every key off command lines and writes the tenant API key, shown once, only
-to a new mode-600 file (`--help` lists every option). Export the env's enroll key as `PUSH_HUB_ENROLL_KEY`, read
+to a new mode-600 file (`--help` lists every option). A copy of it needs `scripts/tenant-lib.sh` beside it, as do the
+other tenant scripts. Export the env's enroll key as `PUSH_HUB_ENROLL_KEY`, read
 from where it's kept rather than typed on the command line, where shell history would keep it:
 
 ```bash
@@ -152,21 +154,34 @@ needs push gets its own tenant with `false`.
 
 ### Fixing bad credentials
 
-Because registration only checks shape, the recovery path for wrong creds is a
-tenant-key-authed full replacement (send the complete provider set you want; omitted
-providers are dropped). The `apns` block takes the same fields as at registration, `production` included,
-so this is also how to fix a tenant registered with the wrong `production`:
+Because registration only checks shape, wrong credentials show up at the first send. Fix them, or add or drop a
+provider, with `scripts/update-tenant-credentials.sh`, run where push-hub is reachable. It keeps every key off
+command lines and out of the terminal, takes the provider files as `register-tenant.sh` does, and reads the tenant
+API key from a file, which can be the app's own `.env` (`--help` lists every option):
 
 ```bash
-curl -sX PUT http://push-hub:3000/v1/tenant/credentials \
-  -H "Authorization: Bearer $APP_API_KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{ "apns": { … }, "fcm": { … } }'
-# → 200 { "ok": true }
+# Adds Firebase to an app registered with APNs only. Its APNs credentials stay as they are.
+scripts/update-tenant-credentials.sh my-app --env prod --network <docker-net> \
+  --api-key-file <the app's .env> --firebase service-account.json
+# ✓ my-app on prod now has: apns, fcm
 ```
 
-A tenant's API key manages **only its own** tenant. Key rotation / deregistration are
-operator actions (`scripts/new-tenant-key.sh` + a container restart).
+A provider the update doesn't name is kept. One it names is replaced whole, so fixing a wrong `production` takes all
+five APNs options again, the `.p8` included. `--drop-apns` or `--drop-fcm` takes a provider away, but never the last one.
+
+The request it sends, for anyone calling the API another way, who must keep the keys out of argv just the same:
+
+```
+PATCH /v1/tenant/credentials        Authorization: Bearer <tenant API key>
+{ "slug": "my-app",     (required; refused if the key belongs to another tenant)
+  "apns": null,         (null drops a provider, leaving it out keeps it)
+  "fcm":  { … } }       (the same fields as at registration)
+→ 200 { "slug": "my-app", "providers": ["fcm"] }   (what the tenant has now)
+```
+
+A tenant's API key manages **only its own** tenant. Key rotation / deregistration are operator actions. To rotate,
+`scripts/new-tenant-key.sh my-app --api-key-out <new file>` writes the new key only to that new mode-600 file and
+prints its hash and the SQL to apply, and then the container needs a restart.
 
 ## Adopting push-hub in an app
 

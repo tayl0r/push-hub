@@ -19,6 +19,10 @@ _Avoid_: tenant id, app id, name
 The one-time request that claims a slug with the enroll key and returns the tenant API key.
 _Avoid_: enrollment, signup, onboarding (for the request itself)
 
+**Provider**:
+One of the two services that deliver a push to a device: APNs (Apple) or FCM (Google).
+_Avoid_: platform (that's the device's), Firebase (for the provider; the service account comes from Firebase)
+
 ### Keys
 
 **Tenant API key**:
@@ -36,6 +40,15 @@ _Avoid_: encryption key, master key
 **Provider credentials**:
 A tenant's APNs signing key (its `.p8`) and/or Firebase service-account key, which push-hub sends with.
 _Avoid_: certificates, push keys, creds (in prose)
+
+**Credentials update**:
+A request, made with the tenant API key, that changes a tenant's provider credentials. A provider it names is replaced or
+dropped; one it leaves out is kept.
+_Avoid_: re-registration, full replacement
+
+**Key rotation**:
+Giving a tenant a new tenant API key in place of its old one. Its provider credentials don't change.
+_Avoid_: credentials update (that's the provider credentials), key reset
 
 ### Environments
 

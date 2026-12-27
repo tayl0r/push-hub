@@ -99,6 +99,13 @@ describe('TenantRegistry', () => {
     expect(rowAfter.credsEncrypted).not.toBe(rowBefore.credsEncrypted) // re-encrypted
   })
 
+  it('updateCredentials fails, naming the restart, when no row has the key (rotated, push-hub not restarted)', async () => {
+    const r = registry()
+    const { apiKey } = await r.register({ slug: 'team-comm', apns })
+    await db.update(tenants).set({ apiKeyHash: hashKey('phk_rotated') })
+    await expect(r.updateCredentials(r.byKeyHash(hashKey(apiKey))!, { fcm: { projectId: 'p', clientEmail: 'e', privateKey: 'k' } })).rejects.toThrow('restart push-hub')
+  })
+
   it('closes the engine it built when the UPDATE fails, leaving the map entry unchanged (no leak on 500)', async () => {
     const r = registry()
     const { apiKey } = await r.register({ slug: 'team-comm', apns })   // engines[0] — the old engine, stays open
@@ -126,12 +133,13 @@ describe('TenantRegistry', () => {
     expect(await readSeries('db_query_duration_seconds_count', { operation: 'tenants_load' })).toBe(1)
   })
 
-  it('times updateCredentials under operation="tenant_update"', async () => {
+  it('times updateCredentials under operation="tenant_select" and "tenant_update"', async () => {
     const r = registry()
     const { apiKey } = await r.register({ slug: 'team-comm', apns })
     const before = r.byKeyHash(hashKey(apiKey))!
     register.resetMetrics()
     await r.updateCredentials(before, { fcm: { projectId: 'p', clientEmail: 'e', privateKey: 'k' } })
+    expect(await readSeries('db_query_duration_seconds_count', { operation: 'tenant_select' })).toBe(1)
     expect(await readSeries('db_query_duration_seconds_count', { operation: 'tenant_update' })).toBe(1)
   })
 })
