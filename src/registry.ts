@@ -34,6 +34,7 @@ export interface TenantLookup {
 
 export class InvalidCreds extends Error {}
 export class SlugTaken extends Error {}
+export class StaleTenant extends Error {} // the stored row isn't the one this process loaded, or the one this update read
 
 export class TenantRegistry implements TenantLookup {
   private readonly db: Db
@@ -89,7 +90,7 @@ export class TenantRegistry implements TenantLookup {
   async updateCredentials(tenant: Tenant, update: CredentialsUpdate): Promise<Provider[]> {
     if (update.apns === undefined && update.fcm === undefined) throw new InvalidCreds('nothing to change: send apns, fcm or both')
     const [row] = await dbTimed<any[]>('tenant_select', () => this.db.select().from(tenants).where(eq(tenants.apiKeyHash, tenant.apiKeyHash)))
-    if (!row) throw new Error(`no stored tenant has this key; if ${tenant.slug}'s key was rotated, restart push-hub and use the new one`)
+    if (!row) throw new StaleTenant(`no stored tenant has this key; if ${tenant.slug}'s key was rotated, restart push-hub and use the new one`)
     const stored = JSON.parse(decrypt(this.credKey, row.credsEncrypted)) as PushServiceConfig
     const creds: PushServiceConfig = {
       apns: update.apns === undefined ? stored.apns : update.apns ?? undefined,
@@ -101,7 +102,7 @@ export class TenantRegistry implements TenantLookup {
       // Only over the row as read: another update since then would otherwise be undone, though it answered 200.
       const saved = await dbTimed<any[]>('tenant_update', () => this.db.update(tenants).set({ credsEncrypted, updatedAt: new Date() })
         .where(and(eq(tenants.apiKeyHash, tenant.apiKeyHash), eq(tenants.credsEncrypted, row.credsEncrypted))).returning({ slug: tenants.slug }))
-      if (!saved.length) throw new Error(`${tenant.slug}'s stored credentials or key changed during this update, so it wasn't saved; run it again`)
+      if (!saved.length) throw new StaleTenant(`${tenant.slug}'s stored credentials or key changed during this update, so it wasn't saved; run it again`)
     } catch (err) {
       await engine.close().catch(() => {}) // don't leak the engine we built if the UPDATE failed or matched no row
       throw err

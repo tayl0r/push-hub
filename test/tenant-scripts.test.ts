@@ -16,8 +16,8 @@ import { hashKey } from '../src/auth.js'
 const enrollKey = 'enroll-test-key'
 const apiKey = `phk_${'0123456789abcdef'.repeat(3)}`
 
-const p8 = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
-const fcmKey = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
+const newPem = () => generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
+const p8 = newPem(), fcmKey = newPem()
 const signingKey = Buffer.from(p8).toString('base64')
 const apns = { keyId: 'KEYID12345', teamId: 'TEAMID1234', bundleId: 'com.example.test', signingKey, production: false }
 const fcm = { projectId: 'test-proj', clientEmail: 'svc@test-proj.iam.gserviceaccount.com', privateKey: fcmKey }
@@ -95,9 +95,11 @@ const argvLog = () => fs.readFileSync(path.join(dir, 'argv.log'), 'utf8')
 const fresh = (name: string) => { const p = path.join(dir, name); fs.rmSync(p, { force: true }); return p }
 
 describe('register-tenant.sh', () => {
+  const register = (...args: string[]) => run('register-tenant.sh', 'my-app', '--env', 'dev', '--url', url, ...args)
+
   it('sends both provider blocks, and writes the tenant API key only to a new mode-600 file', async () => {
     const out = fresh('both.key')
-    const r = await run('register-tenant.sh', 'my-app', '--env', 'dev', '--url', url, ...apnsArgs, ...fcmArgs, '--api-key-out', out)
+    const r = await register(...apnsArgs, ...fcmArgs, '--api-key-out', out)
     expect(r.code, r.stderr).toBe(0)
     expect(requests).toHaveLength(1)
     expect(requests[0].auth).toBe(`Bearer ${enrollKey}`)
@@ -116,10 +118,10 @@ describe('register-tenant.sh', () => {
     ['APNs only', apnsArgs, { slug: 'my-app', apns }, { slug: 'my-app', apns: redactedApns }],
     ['FCM only', fcmArgs, { slug: 'my-app', fcm }, { slug: 'my-app', fcm: redactedFcm }],
   ])('%s: neither sends nor dry-run prints an empty block for the other provider', async (_name, args, sent, printed) => {
-    const r = await run('register-tenant.sh', 'my-app', '--env', 'dev', '--url', url, ...args, '--api-key-out', fresh('one.key'))
+    const r = await register(...args, '--api-key-out', fresh('one.key'))
     expect(r.code, r.stderr).toBe(0)
     expect(JSON.parse(requests[0].body)).toEqual(sent)
-    const dry = await run('register-tenant.sh', 'my-app', '--env', 'dev', '--url', url, ...args, '--dry-run')
+    const dry = await register(...args, '--dry-run')
     expect(dry.code, dry.stderr).toBe(0)
     expect(JSON.parse(dry.stdout)).toEqual(printed)
   })
@@ -131,7 +133,7 @@ describe('register-tenant.sh', () => {
     ['/dev/stdout', () => ['--api-key-out', '/dev/stdout']],
     ['a missing directory', () => ['--api-key-out', 'no-such-dir/key']],
   ])('refuses %s before the request', async (_name, outArgs) => {
-    const r = await run('register-tenant.sh', 'my-app', '--env', 'dev', '--url', url, ...fcmArgs, ...outArgs())
+    const r = await register(...fcmArgs, ...outArgs())
     expect(r.code).not.toBe(0)
     expect(requests).toHaveLength(0)
     expect(r.stdout).toBe('')
@@ -161,7 +163,7 @@ describe('register-tenant.sh', () => {
   ])('refuses %s followed by another flag instead of taking it as the value: %j', async (flag, args) => {
     const files = ['swallow.key', '--dry-run', '-h']
     files.forEach(fresh)
-    const r = await run('register-tenant.sh', 'my-app', '--env', 'dev', '--url', url, ...fcmArgs, ...args)
+    const r = await register(...fcmArgs, ...args)
     expect(r.code).not.toBe(0)
     expect(r.stderr).toContain(`missing value for ${flag}`)
     expect(requests).toHaveLength(0)
@@ -181,7 +183,7 @@ describe('register-tenant.sh', () => {
   it('a 201 without a readable apiKey fails, prints nothing of the response and leaves no key file', async () => {
     reply = { slug: 'x', key: apiKey } // the key under a field the script doesn't know
     const out = fresh('renamed.key')
-    const r = await run('register-tenant.sh', 'my-app', '--env', 'dev', '--url', url, ...fcmArgs, '--api-key-out', out)
+    const r = await register(...fcmArgs, '--api-key-out', out)
     expect(r.code).toBe(1)
     expect(r.stdout).toBe('')
     expect(r.stderr).not.toContain(apiKey)
@@ -196,7 +198,7 @@ describe('register-tenant.sh', () => {
   ])('fails, and never writes through the path, when the key file is %s during the request', async (_name, change) => {
     const out = fresh('changed.key')
     onRequest = () => change(out)
-    const r = await run('register-tenant.sh', 'my-app', '--env', 'dev', '--url', url, ...fcmArgs, '--api-key-out', out)
+    const r = await register(...fcmArgs, '--api-key-out', out)
     expect(requests).toHaveLength(1)
     expect(r.code).toBe(1)
     expect(r.stdout).toBe('')
@@ -209,7 +211,7 @@ describe('register-tenant.sh', () => {
     status = 409
     reply = { error: 'slug already registered' }
     const out = fresh('failed.key')
-    const r = await run('register-tenant.sh', 'my-app', '--env', 'dev', '--url', url, ...fcmArgs, '--api-key-out', out)
+    const r = await register(...fcmArgs, '--api-key-out', out)
     expect(r.code).toBe(1)
     expect(requests).toHaveLength(1)
     expect(fs.existsSync(out)).toBe(false)
@@ -217,7 +219,7 @@ describe('register-tenant.sh', () => {
 
   it('--dry-run redacts the provider keys, sends nothing and creates no file', async () => {
     const out = fresh('dry.key')
-    const r = await run('register-tenant.sh', 'my-app', '--env', 'dev', '--url', url, ...apnsArgs, ...fcmArgs, '--api-key-out', out, '--dry-run')
+    const r = await register(...apnsArgs, ...fcmArgs, '--api-key-out', out, '--dry-run')
     expect(r.code, r.stderr).toBe(0)
     expect(requests).toHaveLength(0)
     expect(fs.existsSync(out)).toBe(false)

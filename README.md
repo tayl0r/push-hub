@@ -116,8 +116,7 @@ and `NODE_ENV` (`production` on both), so no `.env` line can change either (vps 
 
 An agent provisioning an app registers it once with the enroll key, through `scripts/register-tenant.sh`, run
 where push-hub is reachable. It keeps every key off command lines and writes the tenant API key, shown once, only
-to a new mode-600 file (`--help` lists every option). A copy of it needs `scripts/tenant-lib.sh` beside it, as do the
-other tenant scripts. Export the env's enroll key as `PUSH_HUB_ENROLL_KEY`, read
+to a new mode-600 file (`--help` lists every option). Export the env's enroll key as `PUSH_HUB_ENROLL_KEY`, read
 from where it's kept rather than typed on the command line, where shell history would keep it:
 
 ```bash
@@ -160,7 +159,7 @@ command lines and out of the terminal, takes the provider files as `register-ten
 API key from a file, which can be the app's own `.env` (`--help` lists every option):
 
 ```bash
-# Adds Firebase to an app registered with APNs only. Its APNs credentials stay as they are.
+# Adds Firebase to an app registered with APNs only.
 scripts/update-tenant-credentials.sh my-app --env prod --network <docker-net> \
   --api-key-file <the app's .env> --firebase service-account.json
 # ✓ my-app on prod now has: apns, fcm

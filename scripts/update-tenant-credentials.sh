@@ -51,11 +51,11 @@ if [ -n "$dry_run" ]; then show_dry_run PATCH /v1/tenant/credentials; exit 0; fi
 [ -f "$api_key_file" ] || die "no such --api-key-file: $api_key_file"
 # Takes only a line that is exactly a key, so no other secret in the file is read or shown.
 api_key=$(LC_ALL=C sed -nE 's/^(PUSH_HUB_API_KEY=)?(phk_[0-9a-f]{48})$/\2/p' < "$api_key_file")
-[[ "$api_key" =~ ^phk_[0-9a-f]{48}$ ]] \
+[[ -n $api_key && $api_key != *$'\n'* ]] \
   || die "$api_key_file needs exactly one line that is a tenant API key: phk_… or PUSH_HUB_API_KEY=phk_…, with no quotes or spaces"
 
 send PATCH /v1/tenant/credentials "$api_key" \
-  || die "request failed — is push-hub reachable at $url? On the VPS use --network <docker-net>. The update may or may not have been saved; it's safe to run again."
+  "The update may or may not have been saved; it's safe to run again."
 [ "$code" = 200 ] || refused "credentials update"
 now=$(printf '%s' "$out" | jq -re --arg env "$env" '"\(.slug) on \($env) now has: \(.providers | join(", "))"') \
   || die "HTTP 200 without the tenant's providers in the response"

@@ -52,7 +52,7 @@ if [ -n "$dry_run" ]; then show_dry_run POST /v1/tenants; exit 0; fi
 [ -n "${PUSH_HUB_ENROLL_KEY:-}" ] || die "set PUSH_HUB_ENROLL_KEY to the $env enroll key (see vps's DEPLOY.md)"
 open_key_file "$api_key_out"   # before the request: the key is shown once, so where it goes is settled first
 send POST /v1/tenants "$PUSH_HUB_ENROLL_KEY" \
-  || die "request failed — is push-hub reachable at $url? On the VPS use --network <docker-net>. If it failed mid-response, '$slug' may be registered: a retry then answers 409, and scripts/new-tenant-key.sh rotates the lost key."
+  "If it failed mid-response, '$slug' may be registered: a retry then answers 409, and scripts/new-tenant-key.sh rotates the lost key."
 [ "$code" = 201 ] || refused registration
 
 # From here the slug is taken and the key exists only in $out, so no message prints the response.

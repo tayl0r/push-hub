@@ -14,7 +14,7 @@
 #                         nothing else. The path must not exist yet (a symlink or a device like
 #                         /dev/stdout counts as existing); the file is created mode 600
 #
-# Requires: tenant-lib.sh beside it, openssl, and sha256sum or shasum.
+# Requires: tenant-lib.sh beside it, openssl.
 set -euo pipefail
 . "$(dirname -- "${BASH_SOURCE[0]}")/tenant-lib.sh"
 
@@ -33,12 +33,7 @@ open_key_file "$api_key_out"
 key="phk_$(openssl rand -hex 24)"
 # printf '%s' (not echo) so no trailing newline is hashed — must match Node's
 # createHash('sha256').update(key).digest('hex') over the exact key string.
-# Prefer sha256sum (Linux/VPS); fall back to shasum -a 256 (macOS).
-if command -v sha256sum >/dev/null 2>&1; then
-  hash="$(printf '%s' "$key" | sha256sum | cut -d' ' -f1)"
-else
-  hash="$(printf '%s' "$key" | shasum -a 256 | cut -d' ' -f1)"
-fi
+hash=$(printf '%s' "$key" | openssl dgst -sha256 -r | cut -d' ' -f1)
 
 # Before the SQL is printed, so nobody points a tenant at a key that wasn't saved.
 save_key "$key" "the new key wasn't saved, and nothing has changed; run it again"

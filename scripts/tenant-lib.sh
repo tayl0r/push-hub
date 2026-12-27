@@ -80,8 +80,8 @@ check_request() {
   fi
 }
 
-# Prints the request body: the slug and each provider given. jq reads the provider files itself so no key
-# lands in argv (an absent file reads as "" or []). signingKey is the .p8's base64, on one line.
+# Prints the request body: the slug and each provider given (an absent file reads as "" or []). signingKey is
+# the .p8's base64, on one line.
 request_body() {
   jq -nc \
     --arg slug "$slug" \
@@ -132,8 +132,8 @@ run_curl() {
   fi
 }
 
-# send METHOD PATH KEY: sends $body with KEY as the bearer key, and sets $code and $out to the answer.
-# Fails if there was none.
+# send METHOD PATH KEY LOST: sends $body with KEY as the bearer key, and sets $code and $out to the answer.
+# LOST says what to do if there was none.
 send() {
   local resp
   hdr_file=$(mktemp) || die "can't make a temporary file"
@@ -141,9 +141,9 @@ send() {
   resp=$(printf '%s' "$body" | run_curl -sS --connect-timeout 5 --max-time 60 -w $'\n%{http_code}' \
     -X "$1" "$url$2" \
     -H 'Content-Type: application/json' \
-    --data-binary @-) || return 1
-  code=$(printf '%s' "$resp" | tail -n1)
-  out=$(printf '%s' "$resp" | sed '$d')
+    --data-binary @-) || die "request failed — is push-hub reachable at $url? On the VPS use --network <docker-net>. $4"
+  code=${resp##*$'\n'}
+  out=${resp%$'\n'*}
 }
 
 # refused WHAT: prints push-hub's error answer and stops

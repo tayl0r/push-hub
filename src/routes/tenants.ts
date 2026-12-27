@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { ApnsConfig, FcmConfig } from '../engine/index.js'
 import { requireEnrollKey, requireTenant } from '../auth.js'
 import { invalidBody } from './invalid-body.js'
-import { TenantRegistry, InvalidCreds, SlugTaken, type CredentialsUpdate } from '../registry.js'
+import { TenantRegistry, InvalidCreds, SlugTaken, StaleTenant, type CredentialsUpdate } from '../registry.js'
 
 const provider = z.looseObject({}) // provider shape is validated by the engine at build time, not here
 
@@ -12,13 +12,13 @@ const provider = z.looseObject({}) // provider shape is validated by the engine 
 // so reject non-conforming input rather than normalizing it.
 const SLUG_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
-const registerBody = z.object({
+// Both bodies are strict, so a misspelt provider is refused rather than ignored. Neither has a ≥1-provider refine: the
+// registry owns that rule and answers it for both routes, via InvalidCreds → 400.
+const registerBody = z.strictObject({
   slug: z.string().regex(SLUG_RE, 'slug must be a lowercase DNS-1123 label (a-z, 0-9, hyphens; start/end alphanumeric; ≤63 chars)'),
   apns: provider.optional(),
   fcm: provider.optional(),
 })
-// Strict, so a misspelt provider is refused rather than ignored. No ≥1-provider refine on either body: the
-// registry owns that rule and answers it for both routes, via InvalidCreds → 400.
 const credsBody = z.strictObject({
   slug: z.string(),
   apns: provider.nullable().optional(),
@@ -54,6 +54,7 @@ export function tenantRoutes(app: FastifyInstance, deps: { registry: TenantRegis
       return reply.send({ slug, providers })
     } catch (err) {
       if (err instanceof InvalidCreds) return reply.code(400).send({ error: err.message })
+      if (err instanceof StaleTenant) return reply.code(409).send({ error: err.message })
       throw err
     }
   })

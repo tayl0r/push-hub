@@ -64,9 +64,10 @@ describe('POST /v1/tenants', () => {
     expect((await app.inject({ method: 'POST', url: '/v1/tenants', headers: enroll, payload: { slug: 'dup', apns } })).statusCode).toBe(409)
   })
 
-  it('400 on a bad body or zero providers', async () => {
+  it('400 on a bad body, a misspelt provider or zero providers', async () => {
     const app = await appWith()
     expect((await app.inject({ method: 'POST', url: '/v1/tenants', headers: enroll, payload: { slug: '' } })).statusCode).toBe(400)
+    expect((await app.inject({ method: 'POST', url: '/v1/tenants', headers: enroll, payload: { slug: 'typo', apns, fmc: fcm } })).statusCode).toBe(400)
     expect((await app.inject({ method: 'POST', url: '/v1/tenants', headers: enroll, payload: { slug: 'noprov' } })).statusCode).toBe(400)
   })
 })
@@ -158,6 +159,15 @@ describe('PATCH /v1/tenant/credentials', () => {
     await register(app, 'b', { apns })
     expect((await patch(app, keyA, { slug: 'a', fcm })).statusCode).toBe(200)
     expect(await stored('b')).toEqual({ apns })
+  })
+
+  it('409, saying to restart, when the key was rotated and push-hub not restarted', async () => {
+    const app = await appWith()
+    const apiKey = await register(app, 'team-comm', { apns })
+    await db.update(tenants).set({ apiKeyHash: 'rotated' })
+    const res = await patch(app, apiKey, { slug: 'team-comm', fcm })
+    expect(res.statusCode).toBe(409)
+    expect(res.json().error).toContain('restart push-hub')
   })
 
   it('401 with a wrong or missing tenant key', async () => {
