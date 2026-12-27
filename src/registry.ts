@@ -60,7 +60,7 @@ export class TenantRegistry implements TenantLookup {
   async load(): Promise<void> {
     // dbTimed<any[]>: this.db is `any`; without the type arg T infers `unknown`
     // and the `for (const row of rows)` iteration fails tsc (same reason as
-    // store.ts removeToken). insert/update below discard their result, so they don't need it.
+    // store.ts removeToken).
     const rows = await dbTimed<any[]>('tenants_load', () => this.db.select().from(tenants))
     for (const row of rows) {
       const creds = JSON.parse(decrypt(this.credKey, row.credsEncrypted)) as PushServiceConfig

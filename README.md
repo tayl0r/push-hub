@@ -182,6 +182,9 @@ PATCH /v1/tenant/credentials        Authorization: Bearer <tenant API key>
 → 200 { "slug": "my-app", "providers": ["fcm"] }   (what the tenant has now)
 ```
 
+A `409` means nothing was saved: another update got there first, or the key was rotated. The error says which to do,
+run it again or restart push-hub.
+
 A tenant's API key manages **only its own** tenant. Key rotation / deregistration are operator actions. To rotate,
 `scripts/new-tenant-key.sh my-app --api-key-out my-app.key` writes the new key only to that new mode-600 file and
 prints its hash and the SQL to apply, and then the container needs a restart.
