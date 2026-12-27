@@ -13,7 +13,7 @@ const config = { projectId: 'proj', clientEmail: 'svc@proj.iam', privateKey: 'li
 const note = { title: 'T', body: 'B', data: { k: 'v' } }
 
 function mockFetch(status: number, body: unknown) {
-  return vi.fn(async () => ({ ok: status < 400, status, json: async () => body }))
+  return vi.fn(async (_url: string, _init: { body: string }) => ({ ok: status < 400, status, json: async () => body }))
 }
 
 describe('FcmTransport', () => {
@@ -112,7 +112,7 @@ describe('FcmTransport', () => {
     vi.stubGlobal('fetch', fetchMock)
     const t = new FcmTransport(config)
     await t.send([{ token: 'tok', provider: 'fcm' }], note)
-    const body = JSON.parse((fetchMock.mock.calls[0][1] as any).body)
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
     expect(body.message.android.priority).toBe('high')
     expect(body.message.data).toEqual({ k: 'v' })
     expect(body.message.token).toBe('tok')
@@ -123,7 +123,7 @@ describe('FcmTransport', () => {
     vi.stubGlobal('fetch', fetchMock)
     const t = new FcmTransport(config)
     await t.send([{ token: 'tok', provider: 'fcm' }], { ...note, priority: 'normal', sound: 'default', badge: 3 })
-    const body = JSON.parse((fetchMock.mock.calls[0][1] as any).body)
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
     expect(body.message.android.priority).toBe('normal')
     expect(body.message.android.notification.sound).toBe('default')
     expect(body.message.android.badge).toBeUndefined() // badge is iOS-only — must never leak into the FCM body
