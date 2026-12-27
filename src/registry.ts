@@ -86,7 +86,6 @@ export class TenantRegistry implements TenantLookup {
     return { slug: input.slug, apiKey }
   }
 
-  // Returns the providers the tenant has after the update.
   async updateCredentials(tenant: Tenant, update: CredentialsUpdate): Promise<Provider[]> {
     if (update.apns === undefined && update.fcm === undefined) throw new InvalidCreds('nothing to change: send apns, fcm or both')
     const [row] = await dbTimed<any[]>('tenant_select', () => this.db.select().from(tenants).where(eq(tenants.apiKeyHash, tenant.apiKeyHash)))
@@ -99,7 +98,7 @@ export class TenantRegistry implements TenantLookup {
     const credsEncrypted = encrypt(this.credKey, JSON.stringify(creds))
     const engine = this.buildOrThrow(creds)                           // engine built last — nothing throwing sits between this and the teardown try
     try {
-      // Only over the row as read: another update since then would otherwise be undone, though it answered 200.
+      // Only over the row as read, so this can't undo another update that already answered 200.
       const saved = await dbTimed<any[]>('tenant_update', () => this.db.update(tenants).set({ credsEncrypted, updatedAt: new Date() })
         .where(and(eq(tenants.apiKeyHash, tenant.apiKeyHash), eq(tenants.credsEncrypted, row.credsEncrypted))).returning({ slug: tenants.slug }))
       if (!saved.length) throw new StaleTenant(`${tenant.slug}'s stored credentials or key changed during this update, so it wasn't saved; run it again`)

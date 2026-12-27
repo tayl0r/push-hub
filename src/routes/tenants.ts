@@ -12,8 +12,7 @@ const provider = z.looseObject({}) // provider shape is validated by the engine 
 // so reject non-conforming input rather than normalizing it.
 const SLUG_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
-// Both bodies are strict, so a misspelt provider is refused rather than ignored. Neither has a ≥1-provider refine: the
-// registry owns that rule and answers it for both routes, via InvalidCreds → 400.
+// Strict, so a misspelt provider is refused rather than ignored. The ≥1-provider rule is the registry's (InvalidCreds → 400).
 const registerBody = z.strictObject({
   slug: z.string().regex(SLUG_RE, 'slug must be a lowercase DNS-1123 label (a-z, 0-9, hyphens; start/end alphanumeric; ≤63 chars)'),
   apns: provider.optional(),

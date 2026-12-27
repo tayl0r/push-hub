@@ -21,8 +21,7 @@
 #                          refuses a key that isn't <slug>'s
 #   --url <url>            override the push-hub base URL (default per --env)
 #   --network <name>       run curl inside `docker run --network <name>` (reach internal-only push-hub)
-#   --dry-run              print the request instead of sending it, with the provider keys redacted;
-#                          needs no --api-key-file
+#   --dry-run              print the request instead of sending it, with the provider keys redacted
 #
 # Requires: tenant-lib.sh beside it, jq ≥ 1.6, curl (and docker if --network is used).
 set -euo pipefail

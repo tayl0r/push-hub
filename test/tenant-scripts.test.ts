@@ -1,6 +1,5 @@
-// Runs the tenant scripts for real, the two that send a request against a local listener. Guards their secret
-// handling: no key in jq or curl argv or on the terminal, a new tenant API key only in a new mode-600 file, and
-// every refusal before the request.
+// Runs the tenant scripts for real. Guards their secret handling: no key in jq or curl argv or on the terminal,
+// a new tenant API key only in a new mode-600 file, and every refusal before the request.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { spawn, execFileSync } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
@@ -33,7 +32,7 @@ beforeAll(async () => {
   // Dash-led names, passed as relative paths: no tool may read them as options.
   fs.writeFileSync(path.join(dir, '-AuthKey_TEST.p8'), p8)
   fs.writeFileSync(path.join(dir, '-sa.json'), JSON.stringify({ type: 'service_account', project_id: fcm.projectId, client_email: fcm.clientEmail, private_key: fcmKey }))
-  // A jq and a curl ahead of the real ones on PATH that log each call's arguments, NUL-separated.
+  // Shims ahead of the real jq and curl on PATH, logging each call's arguments.
   fs.mkdirSync(path.join(dir, 'bin'))
   for (const tool of ['jq', 'curl']) {
     const real = execFileSync('/bin/sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).trim()

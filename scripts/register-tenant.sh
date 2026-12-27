@@ -50,7 +50,7 @@ echo "→ register '$slug' on $env  ($url${p8:+, apns.production=$production})" 
 if [ -n "$dry_run" ]; then show_dry_run POST /v1/tenants; exit 0; fi
 
 [ -n "${PUSH_HUB_ENROLL_KEY:-}" ] || die "set PUSH_HUB_ENROLL_KEY to the $env enroll key (see vps's DEPLOY.md)"
-open_key_file "$api_key_out"   # before the request: the key is shown once, so where it goes is settled first
+open_key_file "$api_key_out"   # before the request: the key is shown only once
 send POST /v1/tenants "$PUSH_HUB_ENROLL_KEY" \
   "If it failed mid-response, '$slug' may be registered: a retry then answers 409, and scripts/new-tenant-key.sh rotates the lost key."
 [ "$code" = 201 ] || refused registration

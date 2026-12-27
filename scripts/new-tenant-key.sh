@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # new-tenant-key.sh — rotate a push-hub tenant's API key (operator leak-recovery path).
 #
-# Self-service registration issues keys automatically (POST /v1/tenants) — you do NOT
-# need this for normal onboarding. Use it only to rotate a leaked key out of band: it
-# writes a fresh key to the new file --api-key-out names, never the terminal, and prints the
-# key's SHA-256 hash and the SQL to point an existing tenant row at it. Apply the UPDATE, then
-# RESTART the container — the running process serves tenants from an in-memory map that is
-# rebuilt only at boot.
+# Not for onboarding: registration (POST /v1/tenants) issues the first key. This writes a fresh key
+# to the new file --api-key-out names, never the terminal, and prints the key's SHA-256 hash and
+# the SQL to point an existing tenant row at it. Apply the UPDATE, then RESTART the container — the
+# running process serves tenants from an in-memory map that is rebuilt only at boot.
 #
 #   scripts/new-tenant-key.sh <slug> --api-key-out <new file>
 #

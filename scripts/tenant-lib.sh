@@ -1,5 +1,5 @@
-# tenant-lib.sh: what the tenant scripts share. They source it from their own directory, so a copied script needs
-# this file copied beside it. Every file they make holds a secret, hence the umask and the clean-up on exit.
+# tenant-lib.sh: what the tenant scripts share. Every file they make holds a secret, hence the umask and the
+# clean-up on exit.
 #
 # No secret goes in argv (visible to `ps` / `docker inspect`): jq reads the provider files itself, the bearer key
 # reaches curl in a mode-600 config file, and the body goes over stdin.
@@ -16,9 +16,8 @@ curl_image=curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d19070
 
 die() { echo "error: $*" >&2; exit 1; }
 
-# each value flag requires a following argument that isn't another flag, so a forgotten value can't
-# swallow the next option (`--production --dry-run` would otherwise send for real), nor an empty one
-# (an unset variable), which would read as the option not given
+# a forgotten value mustn't swallow the next option (`--production --dry-run` would send for real), and an
+# empty one (an unset variable) would read as the option not given
 need_val() { [ $# -ge 2 ] && [[ -n $2 && $2 != --* && $2 != -h ]] || die "missing value for $1"; }
 
 # prints the calling script's header comment
@@ -31,8 +30,7 @@ set_slug() {
   slug=$1
 }
 
-# Reads one argument that register-tenant.sh and update-tenant-credentials.sh both take, and sets
-# $used to how many words it was, for the caller to shift.
+# Reads one shared argument and sets $used to how many words the caller must shift.
 request_arg() {
   used=2
   case "$1" in
@@ -52,7 +50,6 @@ request_arg() {
   esac
 }
 
-# Checks what request_arg read, and picks the URL.
 check_request() {
   command -v jq >/dev/null || die "jq is required"
   [ -n "$slug" ] || die "no slug given (see --help)"
@@ -80,8 +77,7 @@ check_request() {
   fi
 }
 
-# Prints the request body: the slug and each provider given (an absent file reads as "" or []). signingKey is
-# the .p8's base64, on one line.
+# An absent provider file reads as "" (--rawfile) or [] (--slurpfile), which leaves its block out.
 request_body() {
   jq -nc \
     --arg slug "$slug" \
@@ -99,10 +95,9 @@ show_dry_run() {
   printf '%s\n' "$body" | jq '((.apns|objects|.signingKey), (.fcm|objects|.privateKey)) |= "<redacted: \(length) chars>"'
 }
 
-# open_key_file FILE: makes the --api-key-out file, never an existing one (an app's .env passed by mistake stays
-# untouched) and never the terminal. Opened once, here, and written through fd 3, so a path swapped for a symlink
-# meanwhile can't redirect the key. noclobber also refuses a regular file that appeared since the check above it.
-# The exit trap removes the file unless save_key wrote it.
+# open_key_file FILE: opens a new FILE on fd 3, refusing an existing one (an app's .env, /dev/stdout). Writing
+# through the fd means a path swapped for a symlink later can't redirect the key; noclobber refuses a file that
+# appeared since the check. The exit trap removes FILE unless save_key wrote it.
 open_key_file() {
   [ -n "$1" ] || die "--api-key-out <file> is required: the tenant API key is written only there"
   [ ! -e "$1" ] && [ ! -L "$1" ] || die "--api-key-out $1 already exists; name a new file"
@@ -146,7 +141,6 @@ send() {
   out=${resp%$'\n'*}
 }
 
-# refused WHAT: prints push-hub's error answer and stops
 refused() {
   echo "✗ $1 failed (HTTP $code):" >&2
   printf '%s\n' "$out" | jq . >&2 2>/dev/null || printf '%s\n' "$out" >&2
