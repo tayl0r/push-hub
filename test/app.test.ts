@@ -72,7 +72,8 @@ describe('buildApp', () => {
     expect(res.statusCode).toBe(500)
     expect(res.json()).toEqual({ error: 'internal error' })
     expect(logged).toHaveBeenCalledTimes(1)
-    expect(logged.mock.calls[0][0]).toMatchObject({ tenant: 'team-comm', err: { userId: 'u1' } })
+    expect(logged.mock.calls[0][0]).toMatchObject({ err: { userId: 'u1' } })
+    expect(logged.mock.contexts[0].bindings()).toMatchObject({ tenant: 'team-comm' })
   })
 
   it("leaves a malformed body's 400 to Fastify", async () => {

@@ -12,7 +12,7 @@ export function buildApp(deps: { db: any; registry: TenantRegistry; enrollKey: s
     const status = err.statusCode ?? 500
     if (status >= 400 && status < 500) return reply.send(err) // Fastify's own answer
     reply.code(500)
-    req.log.error({ req, res: reply, err, tenant: req.tenant?.slug }, 'request failed')
+    req.log.error({ req, res: reply, err }, 'request failed')
     return reply.send({ error: 'internal error' })
   })
   registerHttpMetrics(app)

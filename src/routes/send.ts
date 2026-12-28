@@ -46,7 +46,7 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
       results = await req.tenant.engine.send({ tokens: targets, notification: { title, body, data, badge, sound, priority } })
     } catch (err) {
       for (const t of targets) recordSend('error', t.provider) // domain metric stays live when per-result counting goes blind
-      req.log.error({ err, tenant: req.tenant.slug }, 'push-hub: engine send rejected unexpectedly (push-hub defect) — no tickets returned, cleanup skipped')
+      req.log.error({ err }, 'push-hub: engine send rejected unexpectedly (push-hub defect) — no tickets returned, cleanup skipped')
       Sentry.captureException(err, { tags: { tenant: req.tenant.slug } })
       return reply.code(500).send({ error: 'send failed' })
     }
@@ -61,7 +61,7 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
       const providers = distinct(failures.map(r => r.provider))
       const reasons   = distinct(failures.map(r => r.error))
       req.log.error(
-        { tenant: req.tenant.slug, providers, reasons, failed: failures.length, total: results.length },
+        { providers, reasons, failed: failures.length, total: results.length },
         logMsg,
       )
       Sentry.captureException(
@@ -81,7 +81,6 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
     if (unconfigured.length) {
       req.log.warn(
         {
-          tenant: req.tenant.slug,
           providers: distinct(unconfigured.map(r => r.provider)),
           count: unconfigured.length,
           total: results.length,
@@ -98,7 +97,7 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
       await deleteByIds(deps.db, dead)
     } catch (err) {
       // The pushes are out, so this can't fail the send. The next send to these users reports the tokens dead again.
-      req.log.error({ err, tenant: req.tenant.slug }, 'push-hub: dead-token cleanup failed after delivery — tickets still returned')
+      req.log.error({ err }, 'push-hub: dead-token cleanup failed after delivery — tickets still returned')
       Sentry.captureException(err, { tags: { tenant: req.tenant.slug } })
     }
 

@@ -19,7 +19,7 @@ describe('a failed query', () => {
     ['removing a token', () => removeToken(db, 'my-app', deviceToken), {}],
     ['registering a tenant', () => registry.register({ slug: 'my-app', fcm: { projectId: 'p', clientEmail: 'e', privateKey: 'k' } }), { slug: 'my-app' }],
   ])('%s: the error holds the SQL, the cause and only the values safe to log', async (_name, query, logged) => {
-    const err = await query().then(() => undefined, (e) => e)
+    const err: any = await query().catch((e) => e)
     expect({ ...err }).toEqual(logged)
     expect(err.message).toMatch(/^Failed query: (insert|select|delete) [^\n]*$/)
     expect(err.cause.code).toBe('ECONNREFUSED')

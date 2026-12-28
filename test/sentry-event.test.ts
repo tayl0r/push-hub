@@ -85,6 +85,14 @@ beforeEach(async () => {
 
 const secret = (name: string) => `${name}-${randomBytes(8).toString('hex')}`
 
+async function registerTenant(): Promise<string> {
+  const res = await fetch(`${base}/v1/tenants`, {
+    method: 'POST', headers: { authorization: `Bearer ${enrollKey}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ slug: 'my-app', fcm: { projectId: 'p', clientEmail: 'e', privateKey: 'k' } }),
+  })
+  return (await res.json() as { apiKey: string }).apiKey
+}
+
 describe('the events GlitchTip receives', () => {
   it('a failed registration: the error, method and path, but no enroll key, cookie, query string or provider key', async () => {
     const cookie = secret('sid'), query = secret('q'), signingKey = secret('p8')
@@ -111,11 +119,7 @@ describe('the events GlitchTip receives', () => {
   })
 
   it("a provider fault during a send: the fault, but no tenant API key, cookie, query string or device token", async () => {
-    const reg = await fetch(`${base}/v1/tenants`, {
-      method: 'POST', headers: { authorization: `Bearer ${enrollKey}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ slug: 'my-app', fcm: { projectId: 'p', clientEmail: 'e', privateKey: 'k' } }),
-    })
-    const { apiKey } = await reg.json() as { apiKey: string }
+    const apiKey = await registerTenant()
     const deviceToken = secret('device')
     const tenantAuth = { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' }
     expect((await fetch(`${base}/v1/tokens`, { method: 'POST', headers: tenantAuth, body: JSON.stringify({ userId: 'u1', token: deviceToken, platform: 'ios' }) })).status).toBe(200)
@@ -139,15 +143,8 @@ describe('the events GlitchTip receives', () => {
     for (const s of [apiKey, cookie, query, deviceToken]) expect(sent).not.toContain(s)
   })
 
-  const sentEvents = (): Sentry.ErrorEvent[] =>
-    envelopes.flatMap((e) => e.split('\n')).filter((line) => line.includes('"exception":{')).map((line) => JSON.parse(line))
-
   it('a failed query: once, with its SQL and stack, but no device token or user id', async () => {
-    const reg = await fetch(`${base}/v1/tenants`, {
-      method: 'POST', headers: { authorization: `Bearer ${enrollKey}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ slug: 'my-app', fcm: { projectId: 'p', clientEmail: 'e', privateKey: 'k' } }),
-    })
-    const { apiKey } = await reg.json() as { apiKey: string }
+    const apiKey = await registerTenant()
     await Sentry.flush(5000)
     envelopes = []
 
@@ -159,17 +156,17 @@ describe('the events GlitchTip receives', () => {
     expect(res.status).toBe(500)
     expect(await Sentry.flush(5000)).toBe(true)
 
-    const events = sentEvents()
-    expect(events).toHaveLength(1)
-    const query = events[0].exception!.values!.find((ex) => ex.value?.startsWith('Failed query: insert into "push_tokens"'))
-    expect(query?.stacktrace?.frames?.map((f) => f.function)).toContain('registerToken')
-    for (const s of [apiKey, deviceToken, userId]) expect(envelopes.join('\n')).not.toContain(s)
+    expect(recorded).toHaveLength(1)
+    const sent = envelopes.join('\n')
+    expect(sent).toContain('Failed query: insert into \\"push_tokens\\"')
+    expect(sent).toContain('"function":"registerToken"') // the scrub leaves this error's stack
+    for (const s of [apiKey, deviceToken, userId]) expect(sent).not.toContain(s)
   })
 
   it("a query outside dbTimed: the SQL, but not its parameters, nor the stack that repeats them", async () => {
     // A user id holding "at ": Sentry parses that line of the error's stack as a frame, so the stack must go too.
     const deviceToken = secret('device'), userId = secret('user at home')
-    const err = await dead.insert(pushTokens).values({ appSlug: 'my-app', userId, token: deviceToken, platform: 'ios' }).then(() => undefined, (e) => e)
+    const err = await dead.insert(pushTokens).values({ appSlug: 'my-app', userId, token: deviceToken, platform: 'ios' }).catch((e) => e)
     Sentry.captureException(err)
     expect(await Sentry.flush(5000)).toBe(true)
 

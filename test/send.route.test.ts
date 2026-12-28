@@ -90,7 +90,7 @@ describe('POST /v1/send', () => {
       { userId: 'u1', status: 'error', error: 'UNREGISTERED' }, { userId: 'u1', status: 'ok' },
     ]))
     expect(log.error).toHaveBeenCalledTimes(1)
-    expect(log.error).toHaveBeenCalledWith({ err: failure, tenant: 'team-comm' }, expect.any(String))
+    expect(log.error).toHaveBeenCalledWith({ err: failure }, expect.any(String))
     expect(captureException).toHaveBeenCalledTimes(1)
     expect(captureException).toHaveBeenCalledWith(failure, { tags: { tenant: 'team-comm' } })
   })
@@ -226,7 +226,7 @@ describe('POST /v1/send', () => {
       extra: { failed: 2, total: 2 },
     })
     expect(log.error).toHaveBeenCalledWith(
-      { tenant: 'team-comm', providers: ['apns'], reasons: ['ExpiredProviderToken'], failed: 2, total: 2 },
+      { providers: ['apns'], reasons: ['ExpiredProviderToken'], failed: 2, total: 2 },
       'push-hub: provider configuration fault — tenant credentials need fixing',
     )
     expect(await readSeries('push_sends_total', { status: 'config', provider: 'apns' })).toBe(2)
@@ -249,7 +249,7 @@ describe('POST /v1/send', () => {
       extra: { failed: 1, total: 1 },
     })
     expect(log.error).toHaveBeenCalledWith(
-      { tenant: 'team-comm', providers: ['apns'], reasons: ['transport error: boom'], failed: 1, total: 1 },
+      { providers: ['apns'], reasons: ['transport error: boom'], failed: 1, total: 1 },
       'push-hub: transport defect — backstop produced error results (push-hub bug, not tenant config)',
     )
     expect(await readSeries('push_sends_total', { status: 'error', provider: 'apns' })).toBe(1)
@@ -277,7 +277,7 @@ describe('POST /v1/send', () => {
     // the warn is the only signal for an unconfigured provider (no Sentry, by design)
     expect(log.warn).toHaveBeenCalledTimes(1)
     expect(log.warn).toHaveBeenCalledWith(
-      { tenant: 'team-comm', providers: ['fcm'], count: 1, total: 2 },
+      { providers: ['fcm'], count: 1, total: 2 },
       'push-hub: send targeted a provider this tenant has not configured',
     )
   })
