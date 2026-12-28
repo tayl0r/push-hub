@@ -203,6 +203,9 @@ update push_tokens set stopped_at = null, stopped_reason = null
 where app_slug = 'my-app' and stopped_at >= '2026-12-27T09:00Z';
 ```
 
+It can't bring back a token the app has since deleted with `DELETE /v1/tokens`: that one returns when the app registers it
+again.
+
 The request it sends, for anyone calling the API another way, who must keep the keys out of argv just the same:
 
 ```
