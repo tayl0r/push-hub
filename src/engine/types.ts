@@ -18,9 +18,9 @@ export interface PushNotification {
 /**
  * delivered    — the provider accepted the push for this token.
  * failed       — transient or unknown per-token failure; keep the token, retry is the caller's call.
- * invalid      — the token is dead; delete it.
- * config       — the tenant's CONFIGURED provider credentials/topic are broken (expired .p8,
- *                401/403, bad topic). Nothing is wrong with the token — never delete it — and
+ * invalid      — the token is dead; stop sending to it until it's registered again.
+ * config       — the tenant's CONFIGURED provider credentials/topic are broken (expired .p8, 401/403, bad
+ *                topic, or a token they don't match before they've delivered anything). Never stop the token:
  *                no retry helps until a human fixes the credentials. Operator-loud: this is an incident.
  * unconfigured — the tenant has no credentials for this target's provider at all (routine, e.g.
  *                Android tokens registered mid-rollout before FCM creds land). Keep the token.

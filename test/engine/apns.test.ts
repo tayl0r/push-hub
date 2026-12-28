@@ -49,11 +49,14 @@ describe('ApnsTransport', () => {
     expect(r).toMatchObject({ ref: 'r1', provider: 'apns', status: 'delivered' })
   })
 
-  it('BadDeviceToken → invalid', async () => {
-    send.mockRejectedValueOnce(apnsError('BadDeviceToken', 400))
+  it.each([
+    ['Unregistered', 410, 'invalid'],
+    ['BadDeviceToken', 400, 'mismatch'],
+  ])('%s (%i) → %s, with Apple\'s reason', async (reason, statusCode, status) => {
+    send.mockRejectedValueOnce(apnsError(reason, statusCode))
     const t = new ApnsTransport(config)
     const [r] = await t.send([{ token: 'tok', provider: 'apns', ref: 'r2' }], note)
-    expect(r.status).toBe('invalid')
+    expect(r).toEqual({ ref: 'r2', token: 'tok', provider: 'apns', status, error: reason })
   })
 
   it('InvalidProviderToken → a config result, not a throw', async () => {

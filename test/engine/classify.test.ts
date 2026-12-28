@@ -2,32 +2,38 @@ import { describe, it, expect } from 'vitest'
 import { classifyApns, classifyFcm } from '../../src/engine/classify.js'
 
 describe('classifyApns', () => {
-  it('maps dead-token reasons to invalid', () => {
-    for (const r of ['Unregistered', 'BadDeviceToken', 'DeviceTokenNotForTopic']) {
-      expect(classifyApns(r).kind).toBe('invalid')
+  it('maps dead-token reasons (both 410) to invalid', () => {
+    for (const r of ['Unregistered', 'ExpiredToken']) {
+      expect(classifyApns(410, r).kind).toBe('invalid')
+    }
+  })
+  it('maps reasons that can be the token\'s fault or the credentials\' to mismatch', () => {
+    for (const r of ['BadDeviceToken', 'DeviceTokenNotForTopic']) {
+      expect(classifyApns(400, r).kind).toBe('mismatch')
     }
   })
   it('maps transient reasons to transient', () => {
-    for (const r of ['TooManyRequests', 'InternalServerError', 'ServiceUnavailable', 'Shutdown']) {
-      expect(classifyApns(r).kind).toBe('transient')
+    for (const [status, r] of [[429, 'TooManyRequests'], [500, 'InternalServerError'], [503, 'ServiceUnavailable'], [503, 'Shutdown']] as const) {
+      expect(classifyApns(status, r).kind).toBe('transient')
     }
   })
-  it('maps auth/topic reasons to config', () => {
-    for (const r of ['InvalidProviderToken', 'ExpiredProviderToken', 'BadTopic', 'TopicDisallowed', 'MissingTopic']) {
-      expect(classifyApns(r).kind).toBe('config')
+  it('maps topic reasons, and every 403 (a wrong key), to config', () => {
+    for (const r of ['BadTopic', 'TopicDisallowed', 'MissingTopic']) expect(classifyApns(400, r).kind).toBe('config')
+    for (const r of ['InvalidProviderToken', 'BadEnvironmentKeyIdInToken', 'SomethingBrandNew']) {
+      expect(classifyApns(403, r).kind).toBe('config')
     }
   })
   it('defaults unknown/payload reasons to failed (never invalid)', () => {
     for (const r of ['PayloadTooLarge', 'PayloadEmpty', 'BadMessageId', 'SomethingBrandNew', '']) {
-      expect(classifyApns(r).kind).toBe('failed')
+      expect(classifyApns(400, r).kind).toBe('failed')
     }
   })
 })
 
 describe('classifyFcm', () => {
-  it('maps UNREGISTERED / SENDER_ID_MISMATCH (from details errorCode) to invalid', () => {
+  it('maps UNREGISTERED to invalid and SENDER_ID_MISMATCH to mismatch (from details errorCode)', () => {
     expect(classifyFcm(404, 'UNREGISTERED').kind).toBe('invalid')
-    expect(classifyFcm(403, 'SENDER_ID_MISMATCH').kind).toBe('invalid')
+    expect(classifyFcm(403, 'SENDER_ID_MISMATCH').kind).toBe('mismatch')
   })
   it('maps INVALID_ARGUMENT to failed, NEVER invalid', () => {
     expect(classifyFcm(400, 'INVALID_ARGUMENT').kind).toBe('failed')

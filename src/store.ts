@@ -1,4 +1,4 @@
-import { and, count, eq, inArray } from 'drizzle-orm'
+import { and, count, eq, inArray, isNull, lte } from 'drizzle-orm'
 import { pushTokens } from './db/schema.js'
 import { dbTimed } from './metrics.js'
 
@@ -10,7 +10,11 @@ export async function registerToken(db: Db, appSlug: string, userId: string, tok
       .values({ appSlug, userId, token, platform, lastSeenAt: new Date() })
       // conflict target is the (appSlug, token) unique constraint: a re-register within the same app reassigns the user;
       // the same token string under another app is a separate row (structural tenant isolation, never a cross-tenant evict)
-      .onConflictDoUpdate({ target: [pushTokens.appSlug, pushTokens.token], set: { userId, platform, lastSeenAt: new Date() } }), { userId, platform })
+      // it also makes a stopped token live again: the app has just been handed it by the provider
+      .onConflictDoUpdate({
+        target: [pushTokens.appSlug, pushTokens.token],
+        set: { userId, platform, lastSeenAt: new Date(), stoppedAt: null, stoppedReason: null },
+      }), { userId, platform })
 }
 
 export async function removeToken(db: Db, appSlug: string, token: string): Promise<number> {
@@ -21,23 +25,32 @@ export async function removeToken(db: Db, appSlug: string, token: string): Promi
   return deleted.length
 }
 
+/** Live tokens only. */
 export async function tokensForUsers(db: Db, appSlug: string, userIds: string[]): Promise<Array<{ id: string; token: string; platform: 'ios' | 'android'; userId: string }>> {
   if (userIds.length === 0) return []
   return dbTimed('tokens_for_users', () =>
     db.select({ id: pushTokens.id, token: pushTokens.token, platform: pushTokens.platform, userId: pushTokens.userId })
       .from(pushTokens)
-      .where(and(eq(pushTokens.appSlug, appSlug), inArray(pushTokens.userId, userIds))), { userIds })
+      .where(and(eq(pushTokens.appSlug, appSlug), inArray(pushTokens.userId, userIds), isNull(pushTokens.stoppedAt))), { userIds })
 }
 
-export async function deleteByIds(db: Db, ids: string[]): Promise<void> {
-  if (ids.length) await dbTimed('delete_tokens', () => db.delete(pushTokens).where(inArray(pushTokens.id, ids)), { rowIds: ids })
+/**
+ * Never delete instead: a provider's dead answer can be wrong, and only the app can bring a deleted token back.
+ * A token registered after `sentAt` stays live: that's newer than the answer.
+ */
+export async function stopByIds(db: Db, appSlug: string, dead: Array<{ id: string; reason: string }>, sentAt: Date): Promise<void> {
+  for (const reason of new Set(dead.map(d => d.reason))) {
+    const ids = dead.filter(d => d.reason === reason).map(d => d.id)
+    await dbTimed('stop_tokens', () =>
+      db.update(pushTokens)
+        .set({ stoppedAt: new Date(), stoppedReason: reason })
+        .where(and(eq(pushTokens.appSlug, appSlug), inArray(pushTokens.id, ids), lte(pushTokens.lastSeenAt, sentAt))), { rowIds: ids })
+  }
 }
 
-// Scrape-only count for the push_tokens gauge — deliberately NOT dbTimed-wrapped (it is
-// scrape-driven, not request work, and would pollute query-duration percentiles). Uses
-// drizzle count(): it emits count(*) and maps the value with Number, sidestepping two
-// postgres-js footguns (int8 arrives as a string; RowList carries its own .count metadata).
+// Live tokens, for the push_tokens gauge. Not dbTimed: it's scrape-driven and would pollute query-duration percentiles.
+// drizzle's count() avoids two postgres-js footguns: int8 arrives as a string, and RowList has its own .count.
 export async function countTokens(db: Db): Promise<number> {
-  const [row] = await db.select({ n: count() }).from(pushTokens)
+  const [row] = await db.select({ n: count() }).from(pushTokens).where(isNull(pushTokens.stoppedAt))
   return Number(row.n)
 }

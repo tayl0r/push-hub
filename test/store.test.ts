@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { sql } from 'drizzle-orm'
-import { registerToken, removeToken, tokensForUsers, deleteByIds, countTokens } from '../src/store.js'
+import { registerToken, removeToken, tokensForUsers, stopByIds, countTokens } from '../src/store.js'
+import { pushTokens } from '../src/db/schema.js'
 import { testDb } from './helpers/db.js'
 import { readSeries } from './helpers/metrics.js'
 
@@ -34,12 +35,26 @@ describe('token store', () => {
     expect(await removeToken(db, 'team-comm', 't1')).toBe(1)
   })
 
-  it('deleteByIds removes exactly the given rows', async () => {
-    await registerToken(db, 'team-comm', 'u1', 'a', 'ios')
-    await registerToken(db, 'team-comm', 'u1', 'b', 'ios')
+  it('a stopped token is kept with its reason, unsent-to and uncounted, until it is registered again', async () => {
+    for (const token of ['live', 'dead', 'expired']) await registerToken(db, 'team-comm', 'u1', token, 'ios')
+    const idOf = Object.fromEntries((await tokensForUsers(db, 'team-comm', ['u1'])).map(r => [r.token, r.id]))
+    await stopByIds(db, 'team-comm', [{ id: idOf.dead, reason: 'Unregistered' }, { id: idOf.expired, reason: 'ExpiredToken' }], new Date())
+
+    expect((await tokensForUsers(db, 'team-comm', ['u1'])).map(r => r.token)).toEqual(['live'])
+    expect(await countTokens(db)).toBe(1)
+    const reasons = async () => Object.fromEntries((await db.select().from(pushTokens)).map(r => [r.token, r.stoppedAt && r.stoppedReason]))
+    expect(await reasons()).toEqual({ live: null, dead: 'Unregistered', expired: 'ExpiredToken' })
+
+    await registerToken(db, 'team-comm', 'u1', 'dead', 'ios')
+    expect((await tokensForUsers(db, 'team-comm', ['u1'])).map(r => r.token).sort()).toEqual(['dead', 'live'])
+  })
+
+  it('removeToken deletes a stopped token too, so a sign-out leaves nothing behind', async () => {
+    await registerToken(db, 'team-comm', 'u1', 't1', 'ios')
     const [row] = await tokensForUsers(db, 'team-comm', ['u1'])
-    await deleteByIds(db, [row.id])
-    expect((await tokensForUsers(db, 'team-comm', ['u1'])).length).toBe(1)
+    await stopByIds(db, 'team-comm', [{ id: row.id, reason: 'Unregistered' }], new Date())
+    expect(await removeToken(db, 'team-comm', 't1')).toBe(1)
+    expect(await db.select().from(pushTokens)).toEqual([])
   })
 
   it('times a store query under its db operation label', async () => {

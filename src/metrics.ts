@@ -21,7 +21,7 @@ export type DbOperation =
   | 'register_token'
   | 'remove_token'
   | 'tokens_for_users'
-  | 'delete_tokens'
+  | 'stop_tokens'
   | 'tenants_load'
   | 'tenant_insert'
   | 'tenant_select'
@@ -106,7 +106,7 @@ const tenantsGauge = new Gauge({
 })
 const pushTokensGauge = new Gauge({
   name: 'push_tokens',
-  help: 'Number of rows in the push_tokens table (sampled at scrape).',
+  help: 'Number of live device tokens, stopped ones left out (sampled at scrape).',
   registers: [register],
   async collect() {
     if (!sampledDeps) return

@@ -4,7 +4,7 @@ import * as Sentry from '@sentry/node'
 import { requireTenant } from '../auth.js'
 import { invalidBody } from './invalid-body.js'
 import type { TenantLookup } from '../registry.js'
-import { tokensForUsers, deleteByIds } from '../store.js'
+import { tokensForUsers, stopByIds } from '../store.js'
 import { recordSend } from '../metrics.js'
 
 const sendBody = z.object({
@@ -32,6 +32,7 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
     const { to, title, body, data, badge, sound, priority } = parsed.data
     const userIds = Array.isArray(to) ? to : [to]
 
+    const sentAt = new Date() // before the read, so a token registered from here on is never stopped by this send
     const rows = await tokensForUsers(deps.db, req.tenant.slug, userIds)
     if (rows.length === 0) return reply.send({ data: [] })
 
@@ -46,7 +47,7 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
       results = await req.tenant.engine.send({ tokens: targets, notification: { title, body, data, badge, sound, priority } })
     } catch (err) {
       for (const t of targets) recordSend('error', t.provider) // domain metric stays live when per-result counting goes blind
-      req.log.error({ err }, 'push-hub: engine send rejected unexpectedly (push-hub defect) — no tickets returned, cleanup skipped')
+      req.log.error({ err }, 'push-hub: engine send rejected unexpectedly (push-hub defect) — no tickets returned, no token stopped')
       Sentry.captureException(err, { tags: { tenant: req.tenant.slug } })
       return reply.code(500).send({ error: 'send failed' })
     }
@@ -55,7 +56,7 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
 
     // One event per REQUEST, not per target: a 500-device fan-out on an expired .p8 must
     // produce one GlitchTip issue, not 500. No tokens, refs or user ids in any payload.
-    const reportFault = (status: 'config' | 'error', ErrorCls: new (message: string) => Error, noun: string, logMsg: string) => {
+    const reportFault = (status: 'config' | 'error', ErrorCls: new (message: string) => Error, noun: string, logMsg: string, fingerprint?: string[]) => {
       const failures = results.filter(r => r.status === status)
       if (!failures.length) return
       const providers = distinct(failures.map(r => r.provider))
@@ -69,11 +70,14 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
         {
           tags:  { tenant: req.tenant.slug, providers: providers.join('+') },
           extra: { failed: failures.length, total: results.length },
+          fingerprint,
         },
       )
     }
     reportFault('config', ProviderConfigError, 'config fault',
-      'push-hub: provider configuration fault — tenant credentials need fixing')
+      'push-hub: provider configuration fault — tenant credentials need fixing',
+      // A GlitchTip issue posts to Slack only once, so group by app and UTC day too, or one issue hides later faults.
+      ['{{ default }}', req.tenant.slug, sentAt.toISOString().slice(0, 10)])
     reportFault('error', PushTransportDefect, 'transport defect',
       'push-hub: transport defect — backstop produced error results (push-hub bug, not tenant config)')
 
@@ -91,13 +95,12 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
     }
 
     const rowById = new Map<string | undefined, (typeof rows)[number]>(rows.map(r => [r.id, r]))
-    // only delete rows this request actually fetched — deleteByIds is keyed by global PK, so never trust a ref the engine didn't get from us
-    const dead = results.filter(r => r.status === 'invalid' && r.ref && rowById.has(r.ref)).map(r => r.ref!)
+    const dead = results.filter(r => r.status === 'invalid' && r.ref).map(r => ({ id: r.ref!, reason: r.error ?? r.status }))
     try {
-      await deleteByIds(deps.db, dead)
+      await stopByIds(deps.db, req.tenant.slug, dead, sentAt)
     } catch (err) {
       // The pushes are out, so this can't fail the send. The next send to these users reports the tokens dead again.
-      req.log.error({ err }, 'push-hub: dead-token cleanup failed after delivery — tickets still returned')
+      req.log.error({ err }, 'push-hub: stopping dead tokens failed after the send — tickets still returned')
       Sentry.captureException(err, { tags: { tenant: req.tenant.slug } })
     }
 

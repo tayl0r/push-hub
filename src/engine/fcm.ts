@@ -1,6 +1,6 @@
 import { JWT } from 'google-auth-library'
-import type { FcmConfig, PushNotification, PushTarget, SendResult } from './types.js'
-import { classifyFcm, type Classification } from './classify.js'
+import type { FcmConfig, PushNotification, PushTarget } from './types.js'
+import { classifyFcm, undelivered, type Classification, type TransportResult } from './classify.js'
 import { mapWithConcurrency, retryTransient } from './concurrency.js'
 
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging'
@@ -44,11 +44,11 @@ export class FcmTransport {
     })
   }
 
-  async send(targets: PushTarget[], n: PushNotification): Promise<SendResult[]> {
+  async send(targets: PushTarget[], n: PushNotification): Promise<TransportResult[]> {
     return mapWithConcurrency(
       targets,
       CONCURRENCY,
-      async (target): Promise<SendResult> => {
+      async (target): Promise<TransportResult> => {
         const attempt = async () => {
           const token = await this.accessToken()
           const res = await fetch(this.endpoint, {
@@ -70,14 +70,11 @@ export class FcmTransport {
         await retryTransient(attempt, (e) => e instanceof FcmError && e.classification.kind === 'transient')
         return { ref: target.ref, token: target.token, provider: 'fcm', status: 'delivered' }
       },
-      // Every per-target throw becomes exactly one SendResult here — including accessToken()'s
-      // `no access token` FcmError, which is raised inside `attempt` and classified `config`.
-      (target, e): SendResult => {
+      // Every per-target throw becomes exactly one TransportResult here, accessToken()'s included.
+      (target, e): TransportResult => {
         const c = e instanceof FcmError ? e.classification : { kind: 'failed' as const }
         const reason = e instanceof Error ? e.message : String(e)
-        if (c.kind === 'config') return { ref: target.ref, token: target.token, provider: 'fcm', status: 'config', error: reason }
-        if (c.kind === 'invalid') return { ref: target.ref, token: target.token, provider: 'fcm', status: 'invalid', error: reason }
-        return { ref: target.ref, token: target.token, provider: 'fcm', status: 'failed', retryable: c.kind === 'transient', error: reason }
+        return undelivered(target, c, reason)
       },
     )
   }

@@ -2,14 +2,14 @@
 
 This guide walks a backend + mobile app through adopting the library end to end:
 provision credentials → register native device tokens on the client → store them →
-send from the server → delete dead tokens. For the API/type reference and the full
+send from the server → stop sending to dead tokens. For the API/type reference and the full
 config table, see the [README](../README.md); this doc is the workflow around it.
 
 > **TL;DR of the moving parts**
 > 1. You hold the credentials (Apple `.p8`, Firebase service account) — not a relay.
 > 2. Your app registers **native** device tokens (not Expo tokens).
 > 3. Your server stores each token with its platform, derives `provider`, and calls `send()`.
-> 4. You delete tokens the library reports `invalid`, keyed by the `ref` you passed in.
+> 4. You stop sending to tokens the library reports `invalid`, keyed by the `ref` you passed in, until the app registers them again.
 
 ---
 
@@ -22,11 +22,11 @@ config table, see the [README](../README.md); this doc is the workflow around it
 └────────────┘                 └──────────────┘ ◄───────────────────────── └──────────────┘
       ▲                              │  SendResult[]  (delivered/failed/invalid/config/unconfigured/error, echoing ref)
       │ getDevicePushTokenAsync()    ▼
-      │                         delete rows where status === 'invalid' (by ref)
+      │                         stop rows where status === 'invalid' (by ref)
 ```
 
 The library owns exactly one step (talk to APNs/FCM and classify the response). Everything
-else — token storage, provider routing, deletion — stays in your app, which is what keeps
+else — token storage, provider routing, stopping dead tokens — stays in your app, which is what keeps
 the library reusable.
 
 ---
@@ -56,6 +56,7 @@ The library sends to raw APNs/FCM tokens, so the client must produce those — *
 import * as Notifications from 'expo-notifications'
 import { Platform } from 'react-native'
 
+// Call it at every launch and sign-in, not only when the token changes: that's what brings back a stopped token (step 4).
 async function registerPushToken(apiFetch: Fetch) {
   const { status } = await Notifications.requestPermissionsAsync()
   if (status !== 'granted') return
@@ -90,17 +91,18 @@ pushTokens = {
   token: text not null unique,          // the native token; unique so a device maps to one row
   platform: text not null,              // 'ios' | 'android'
   createdAt, lastSeenAt,
+  stoppedAt: timestamp,                 // null: live. Set once a send reports the token dead (step 4)
 }
 ```
 
-Registration route — upsert on `token`, reassigning to the current user if the device changed hands:
+Registration route — upsert on `token`, reassigning to the current user if the device changed hands, and making a stopped token live again:
 
 ```ts
 app.post('/me/push-tokens', async (req) => {
   const { token, platform } = req.body as { token: string; platform: 'ios' | 'android' }
   await db.insert(pushTokens)
     .values({ userId: req.userId, token, platform, lastSeenAt: new Date() })
-    .onConflictDoUpdate({ target: pushTokens.token, set: { userId: req.userId, platform, lastSeenAt: new Date() } })
+    .onConflictDoUpdate({ target: pushTokens.token, set: { userId: req.userId, platform, lastSeenAt: new Date(), stoppedAt: null } })
 })
 ```
 
@@ -110,7 +112,7 @@ You do **not** store a `provider` column — it is a pure function of `platform`
 
 ## 4. Server: send
 
-This is the whole integration. Build one `send()` call site (a shared choke point), so provider routing, deletion, and error reporting live in exactly one place.
+This is the whole integration. Build one `send()` call site (a shared choke point), so provider routing, stopping dead tokens, and error reporting live in exactly one place.
 
 ```ts
 // push-hub imports the engine internally; src/registry.ts is the only importer.
@@ -120,10 +122,11 @@ import { push as pushConfig } from './push-config' // your env → config (step 
 const push = createPushService(pushConfig)
 
 async function sendPush(userIds: string[], notification: { title: string; body: string; data: Record<string, string> }) {
-  // 1. Load candidate tokens for the recipients.
+  // 1. Load the recipients' live tokens.
+  const sentAt = new Date()
   const rows = await db.select({ id: pushTokens.id, token: pushTokens.token, platform: pushTokens.platform })
     .from(pushTokens)
-    .where(inArray(pushTokens.userId, userIds))
+    .where(and(inArray(pushTokens.userId, userIds), isNull(pushTokens.stoppedAt)))
 
   // 2. Map rows → targets. Derive provider from platform; ref = your row id.
   const tokens: PushTarget[] = rows.map(r => ({
@@ -139,13 +142,14 @@ async function sendPush(userIds: string[], notification: { title: string; body: 
   try {
     results = await push.send({ tokens, notification })
   } catch (err) {
-    reportToErrorTracker(err) // push-hub defect — do NOT delete tokens
+    reportToErrorTracker(err) // push-hub defect — do NOT stop tokens
     return
   }
 
-  // 4. Delete dead tokens by ref.
+  // 4. Stop dead tokens by ref. Never delete them: a provider's answer can be wrong, and only the app can bring one back.
   const deadIds = results.filter(r => r.status === 'invalid' && r.ref).map(r => r.ref!)
-  if (deadIds.length) await db.delete(pushTokens).where(inArray(pushTokens.id, deadIds))
+  if (deadIds.length) await db.update(pushTokens).set({ stoppedAt: new Date() })
+    .where(and(inArray(pushTokens.id, deadIds), lte(pushTokens.lastSeenAt, sentAt))) // one registered since the send began stays live
 
   // 5. Report the loud outcomes. `config` means YOUR credentials are broken — never the token.
   const misconfigured = results.filter(r => r.status === 'config')
@@ -162,9 +166,9 @@ async function sendPush(userIds: string[], notification: { title: string; body: 
 ```
 
 The five rules that make this correct-by-default:
-- **`invalid` → delete** (keyed by `ref`, never by re-matching the token string).
-- **`failed` → keep + log** (transient or unknown — deleting would be wrong).
-- **`config` → report loudly, keep the token, fix the credentials** (expired `.p8`, 401/403, bad topic — nothing is wrong with the token, and no retry helps until a human acts).
+- **`invalid` → stop sending to it until it's registered again** (keyed by `ref`, never by re-matching the token string).
+- **`failed` → keep + log** (transient or unknown — stopping would be wrong).
+- **`config` → report loudly, keep the token, fix the credentials** (expired `.p8`, 401/403, bad topic, or a token that doesn't match credentials that have delivered nothing yet — nothing is wrong with the token, and no retry helps until a human acts).
 - **`unconfigured` → keep the token, register the credentials when ready** (device tokens exist for a provider you hold no credentials for — a routine mid-rollout state, not an incident; don't page on it).
 - **`error` → the defect backstop fired: keep the token, report it as a bug** (a transport rejected instead of returning results, so this target's outcome is unknown — a push-hub problem, never a tenant one).
 
@@ -225,7 +229,7 @@ a two-phase ticket/receipt model; this library is explicit about all three. The 
 | Message shape | `{ to, title, body, data, sound, badge, priority }` | `notification: { title, body, data }` + per-target `{ token, provider, ref }` |
 | Batching | `chunkPushNotifications()` + loop | automatic (bounded concurrency internally) |
 | Send | `sendPushNotificationsAsync(chunk)` → tickets | `send({ tokens, notification })` → `SendResult[]` — exactly one per input target, never rejects for a per-token reason |
-| Dead-token signal | ticket/receipt `details.error === 'DeviceNotRegistered'` — often only in **receipts** you poll later | `result.status === 'invalid'` — returned **synchronously** from the same `send()`, and never confused with `config`/`unconfigured` (which must never delete a token) |
+| Dead-token signal | ticket/receipt `details.error === 'DeviceNotRegistered'` — often only in **receipts** you poll later | `result.status === 'invalid'` — returned **synchronously** from the same `send()`, and never confused with `config`/`unconfigured` (which must never stop a token) |
 | Retry | you implement | built-in bounded transient retry |
 | Result correlation | tickets index-aligned to messages | `ref` echoed on each result |
 | Priority | `priority: 'high'` per message | always high-priority alert (built in) |
@@ -239,8 +243,8 @@ a two-phase ticket/receipt model; this library is explicit about all three. The 
 
 ## Common pitfalls
 
-- **Sending an Expo token to this library** → APNs `BadDeviceToken` / FCM `INVALID_ARGUMENT`. iOS ones self-clean (`invalid` → deleted); FCM `INVALID_ARGUMENT` is (correctly) `failed`, not `invalid`, so it won't self-delete — do the one-time `ExponentPushToken%` cleanup above.
+- **Sending an Expo token to this library** → APNs `BadDeviceToken` / FCM `INVALID_ARGUMENT`. iOS ones are stopped once your APNs credentials have delivered a push (`invalid`), and are a `config` fault until then; FCM `INVALID_ARGUMENT` is (correctly) `failed`, not `invalid`, so it's never stopped — do the one-time `ExponentPushToken%` cleanup above.
 - **`data` must be `Record<string,string>`** — FCM rejects non-string values. Stringify before passing.
-- **Wrong `APNS_PRODUCTION`** → every APNs send fails with `BadDeviceToken` (a sandbox token against the production host, or vice-versa). This is the #1 "nothing delivers on iOS" cause.
+- **Wrong `APNS_PRODUCTION`** → every APNs send fails with `BadDeviceToken` (a sandbox token against the production host, or vice-versa), reported as `config`. This is the #1 "nothing delivers on iOS" cause.
 - **Android returns no token** → missing/incorrect `google-services.json` in the client build.
-- **Deleting on `failed`** → don't. Only `invalid` means the token is dead.
+- **Stopping on `failed`** → don't. Only `invalid` means the token is dead.
