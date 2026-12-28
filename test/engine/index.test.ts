@@ -1,11 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
 
 // Mock transports so orchestration is tested in isolation. Outcome is derived from a
-// convention in the token string so a single batch can mix delivered/failed/invalid, and
+// convention in the token string so a single batch can mix delivered/failed/invalid/mismatch, and
 // a token of `<provider>-config-boom` makes the whole transport REJECT — which after #11 is
 // a push-hub defect, caught by the orchestrator's backstop, not a tenant config fault.
 const outcome = (token: string) =>
-  token.includes('dead') ? 'invalid' : token.includes('fail') ? 'failed' : 'delivered'
+  token.includes('dead') ? 'invalid' : token.includes('fail') ? 'failed' : token.includes('mismatch') ? 'mismatch' : 'delivered'
 
 const apnsClose = vi.fn(async () => {})
 const fcmClose = vi.fn(async () => {})
@@ -121,6 +121,16 @@ describe('createPushService', () => {
     expect(results.find(r => r.ref === 'r4')).toMatchObject({ status: 'invalid' })
     // emission split: `unconfigured` comes only from the missing-transport branch, never from a transport
     expect(results.some(r => r.status === 'unconfigured')).toBe(false)
+  })
+
+  it('a mismatch is a config fault until its own provider has delivered, then a dead token', async () => {
+    const push = createPushService({ apns: {} as any, fcm: {} as any })
+    const fcmStatus = async (...tokens: { token: string; provider: 'apns' | 'fcm' }[]) =>
+      (await push.send({ tokens: [{ token: 'mismatch', provider: 'fcm' }, ...tokens], notification: note })).find(r => r.token === 'mismatch')!.status
+
+    expect(await fcmStatus({ token: 'ok', provider: 'apns' })).toBe('config') // APNs delivering says nothing about Firebase's credentials
+    expect(await fcmStatus({ token: 'ok', provider: 'fcm' })).toBe('invalid') // proven by the same send, though listed after it
+    expect(await fcmStatus()).toBe('invalid') // proven by an earlier one
   })
 
   it('close() closes every configured transport', async () => {

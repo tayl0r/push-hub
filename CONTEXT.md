@@ -27,6 +27,44 @@ _Avoid_: enrollment, signup, onboarding (for the request itself)
 One of the two services that deliver a push to a device: APNs (Apple) or FCM (Google).
 _Avoid_: platform (that's the device's), Firebase (for the provider; the service account comes from Firebase)
 
+### Device tokens
+
+**Device token**:
+A provider's address for one install of a tenant's app on one device, which push-hub keeps under a user id.
+_Avoid_: push token, registration token, FCM token, device (alone)
+
+**Token registration**:
+A tenant's backend giving push-hub a device token for a user id, as its app sends one at launch or when it changes.
+_Avoid_: registration (alone: that's the tenant's), re-registration, subscribe
+
+**Live token**:
+A device token push-hub sends to.
+_Avoid_: active token, valid token
+
+**Dead token**:
+A device token its provider says will never take this tenant's pushes again.
+_Avoid_: invalid token, bad token, expired token
+
+**Stopped token**:
+A dead token push-hub keeps but no longer sends to, until its next token registration makes it live again.
+_Avoid_: deleted, disabled, unsubscribed, quarantined
+
+### Sending
+
+**Config fault**:
+A send outcome saying the tenant's provider credentials are wrong. It leaves the device token untouched and alerts an
+operator.
+_Avoid_: config error, credential error, auth failure
+
+**Mismatch**:
+A provider's refusal saying a device token doesn't belong to the provider credentials it was sent with. It's a config
+fault until those credentials are proven, and a dead token after.
+_Avoid_: bad token, wrong token
+
+**Proven credentials**:
+Provider credentials that have delivered at least one push since they were saved or push-hub last started.
+_Avoid_: verified, validated (registration checks only their shape)
+
 ### Keys
 
 **Tenant API key**:

@@ -60,7 +60,7 @@ describe('FcmTransport', () => {
     expect(r!.retryable).toBeUndefined()
   })
 
-  // A 403 carrying errorCode SENDER_ID_MISMATCH classifies `invalid` (classify.ts checks the
+  // A 403 carrying errorCode SENDER_ID_MISMATCH classifies `mismatch` (classify.ts checks the
   // FCM code BEFORE the status-code rule), so this fixture deliberately omits details[] to
   // exercise the config branch.
   it('403 PERMISSION_DENIED with no FcmError detail → a config result', async () => {
@@ -172,7 +172,7 @@ describe('FcmTransport', () => {
   })
 
   // A 404 whose body carries NO FcmError detail (only the canonical NOT_FOUND status)
-  // must be `failed`, NEVER `invalid` — so it can never delete a token.
+  // must be `failed`, NEVER `invalid` — so it can never stop a token.
   it('404 without an FcmError detail → failed (never invalid)', async () => {
     vi.stubGlobal('fetch', mockFetch(404, {
       error: { code: 404, status: 'NOT_FOUND', message: 'not found' },

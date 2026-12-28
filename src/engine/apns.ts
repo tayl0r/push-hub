@@ -1,6 +1,6 @@
 import { ApnsClient, Notification, Priority, PushType, ApnsError } from 'apns2'
-import type { ApnsConfig, PushNotification, PushTarget, SendResult } from './types.js'
-import { classifyApns } from './classify.js'
+import type { ApnsConfig, PushNotification, PushTarget } from './types.js'
+import { classifyApns, type TransportResult } from './classify.js'
 import { mapWithConcurrency, retryTransient } from './concurrency.js'
 
 const CONCURRENCY = 50 // HTTP/2 multiplexes over one connection
@@ -41,26 +41,26 @@ export class ApnsTransport {
     })
   }
 
-  async send(targets: PushTarget[], n: PushNotification): Promise<SendResult[]> {
+  async send(targets: PushTarget[], n: PushNotification): Promise<TransportResult[]> {
     return mapWithConcurrency(
       targets,
       CONCURRENCY,
-      async (target): Promise<SendResult> => {
+      async (target): Promise<TransportResult> => {
         await retryTransient(
           () => this.client.send(this.notification(target, n)),
-          (e) => e instanceof ApnsError && classifyApns(e.reason).kind === 'transient',
+          (e) => e instanceof ApnsError && classifyApns(e.statusCode, e.reason).kind === 'transient',
         )
         return { ref: target.ref, token: target.token, provider: 'apns', status: 'delivered' }
       },
       // Every per-target throw — classified provider error, network failure, or a future bug in
-      // the callback — becomes exactly one SendResult here. A config fault is reported as a
+      // the callback — becomes exactly one TransportResult here. A config fault is reported as a
       // `config` result, never a throw: loudness lives on the observability plane (see #11).
-      (target, e): SendResult => {
-        const c = e instanceof ApnsError ? classifyApns(e.reason) : { kind: 'failed' as const }
+      (target, e): TransportResult => {
+        const c = e instanceof ApnsError ? classifyApns(e.statusCode, e.reason) : { kind: 'failed' as const }
         const reason = e instanceof ApnsError ? e.reason : e instanceof Error ? e.message : String(e)
-        if (c.kind === 'config') return { ref: target.ref, token: target.token, provider: 'apns', status: 'config', error: reason }
-        if (c.kind === 'invalid') return { ref: target.ref, token: target.token, provider: 'apns', status: 'invalid', error: reason }
-        return { ref: target.ref, token: target.token, provider: 'apns', status: 'failed', retryable: c.kind === 'transient', error: reason }
+        const result = { ref: target.ref, token: target.token, provider: 'apns' as const, error: reason }
+        if (c.kind === 'transient' || c.kind === 'failed') return { ...result, status: 'failed', retryable: c.kind === 'transient' }
+        return { ...result, status: c.kind }
       },
     )
   }

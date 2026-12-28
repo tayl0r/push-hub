@@ -5,12 +5,12 @@ tokens` mapping and sends **by user id**, using its built-in APNs/FCM engine
 (`src/engine/`).
 
 Instead of every app storing its own device tokens, holding APNs/FCM credentials, and
-re-implementing dead-token cleanup, push-hub centralizes that behind two endpoints:
+re-implementing dead-token handling, push-hub centralizes that behind two endpoints:
 
 - **Register** a device — an app tells push-hub `userId → token` (+ platform).
 - **Send** to a user — an app calls push-hub with a `userId` (or list); push-hub
-  resolves every device that user has registered, sends through the engine, and
-  deletes any tokens the providers report dead. The app never sees a token lifecycle.
+  resolves every device that user has registered, sends through the engine, and stops
+  sending to any token a provider reports dead. The app never sees a token lifecycle.
 
 Each app is a **tenant**, isolated by its own API key, credentials, and token
 namespace — one app can never see or push another app's users.
@@ -31,7 +31,8 @@ scoped to the tenant that key resolves to.
 
 Upserts on `(tenant, token)`. If that device is already registered for this tenant
 (e.g. it's re-registering under a new signed-in user), its `userId` is reassigned —
-so within a tenant a device only ever maps to one current user.
+so within a tenant a device only ever maps to one current user. Registering a token push-hub had
+stopped sending to (below) makes it live again.
 
 `userId` is your own id for the user. Send an opaque id, never an email or a name, because push-hub logs it when a
 query fails.
@@ -44,6 +45,8 @@ query fails.
 // response 200
 { "ok": true, "deleted": 1 }
 ```
+
+It deletes the token whether push-hub still sends to it or not.
 
 ### `POST /v1/send` — send to one or more users
 
@@ -62,16 +65,18 @@ query fails.
 {
   "data": [
     { "userId": "u_123", "status": "ok" },
-    { "userId": "u_123", "status": "error", "error": "invalid" },
+    { "userId": "u_123", "status": "error", "error": "Unregistered" },
     { "userId": "u_456", "status": "ok" }
   ]
 }
 ```
 
-`to` expands to every device registered for those users in this tenant. A multi-device
-user yields one ticket per device (all carrying the same `userId`). Any token a provider
-reports dead is deleted server-side in the same request, or by the next send to that user if
-that delete fails — callers never have to manage token lifecycle themselves.
+`to` expands to every live device token of those users in this tenant. A multi-device
+user yields one ticket per device (all carrying the same `userId`). A token a provider
+reports dead is **stopped**, never deleted: push-hub keeps it but sends nothing more to it, so
+later sends give it no ticket, until the app registers it again. Callers never have to track
+dead tokens themselves, but a stopped token stays, with its user id, until `DELETE /v1/tokens`
+deletes it.
 
 **Read the tickets, not the status code.** `/v1/send` returns `200` whenever push-hub produced
 a per-target outcome for the request — including when some targets failed. A provider
@@ -79,7 +84,7 @@ configuration fault (expired `.p8`, revoked service account, bad topic) and a pr
 tenant has not configured yet both come back as `200` with `error` tickets carrying the reason
 (`"ExpiredProviderToken"`, `"provider not configured"`), **not** a `500`; a fault on one provider
 never discards the other provider's delivered results, and dead tokens in the same batch are
-still cleaned up. Fix a configuration fault with a credentials update
+still stopped. Fix a configuration fault with a credentials update
 ([Fixing bad credentials](#fixing-bad-credentials)). A `5xx` from `/v1/send`
 means push-hub itself failed, and carries no tickets at all. `internal error` means it failed
 before sending (database unavailable, say), so nothing went out. After `send failed` (an
@@ -152,8 +157,8 @@ only fails at first send.
 **APNs server** the tenant sends to, production or sandbox, and the iOS app's build decides it, never push-hub's
 environment: TestFlight and App Store builds → `true`, an Xcode debug build → `false`. So a TestFlight build
 registered on dev is `true` too. Without it the script refuses and push-hub answers `400`. A wrong value fails
-every iOS send with `BadDeviceToken`, which push-hub treats as a dead token and deletes, so a debug build that
-needs push gets its own tenant with `false`.
+every iOS send with `BadDeviceToken` ([Fixing bad credentials](#fixing-bad-credentials)). One tenant can't serve both
+kinds of build, so a debug build that needs push gets its own tenant with `false`.
 
 ### Fixing bad credentials
 
@@ -172,9 +177,31 @@ scripts/update-tenant-credentials.sh my-app --env prod --network <docker-net> \
 A provider the update doesn't name is kept. One it names is replaced whole, so fixing a wrong `production` takes all
 five APNs options again, the `.p8` included. `--drop-apns` or `--drop-fcm` takes a provider away, but never the last one.
 
-Check a new block against the app's build before sending it, since the script's `✓` doesn't. With a wrong bundle id or
-`production`, or a service account from another Firebase project than the build's, the next send gets each of that
-provider's device tokens refused as dead, and push-hub deletes them.
+Check a new block against the app's build before sending it, since the script's `✓` doesn't. Credentials that don't match
+the build deliver nothing, but they cost no device token: until a provider's credentials have delivered a push, push-hub
+takes a mismatch as their fault and keeps sending to the token. Each ticket carries the reason, and push-hub's alerts
+channel gets a `ProviderConfigError` naming it, once a day (UTC) per app and fault until an update fixes it:
+
+| Reason | What's wrong |
+|---|---|
+| `DeviceTokenNotForTopic`, `BadTopic`, `TopicDisallowed` | `bundleId` (`--bundle`) isn't the app's, or the APNs key can't send to it |
+| `BadDeviceToken` | `production` doesn't match the app's build |
+| `BadEnvironmentKeyIdInToken` | the APNs key is for Apple's other server, so the key or `production` is wrong |
+| `SENDER_ID_MISMATCH` | the service account is from another Firebase project than the app's build |
+
+Once they have delivered one, the credentials are proven, and a mismatch means a dead token, which push-hub stops. A
+credentials update or a restart starts the proof again. So just after either, one stray token can raise the alert with good
+credentials: if that provider's other sends deliver, change nothing.
+
+If tokens were stopped by mistake, an operator can make them live again on push-hub's database (vps `DEPLOY.md` § Run a
+command or a query on a deployment), with the app's slug and when it began. Do it once the credentials are right, or the
+next send stops them again. An app that moves to another Firebase project, or from debug builds to TestFlight, may need it
+too, after its credentials update: phones already on the new build can have been stopped under the old credentials.
+
+```sql
+update push_tokens set stopped_at = null, stopped_reason = null
+where app_slug = 'my-app' and stopped_at >= '2026-12-27T09:00Z';
+```
 
 The request it sends, for anyone calling the API another way, who must keep the keys out of argv just the same:
 
@@ -206,16 +233,16 @@ endpoint on the public internet.
 
 1. **Register the tenant** with the enroll key (see Configuration above) and put the
    tenant API key from its `--api-key-out` file in the app's own `.env` / secret store.
-2. The client sends each native device token to the app's own backend once it is
-   available and again whenever it refreshes. The backend registers it via
-   `POST /v1/tokens`, and on sign-out calls `DELETE /v1/tokens`. The `phk_…` key stays on
-   the backend: never ship it in a client.
+2. The client sends its native device token to the app's own backend at every launch and
+   whenever it changes. Every launch matters: it's what brings back a token push-hub
+   stopped. The backend registers it via `POST /v1/tokens`, and on sign-out calls
+   `DELETE /v1/tokens`. The `phk_…` key stays on the backend: never ship it in a client.
 3. The backend calls `POST /v1/send` with the target `userId`(s) — push-hub fans out
-   across each user's devices and cleans up dead tokens.
+   across each user's devices and stops sending to dead tokens.
 
 See the built-in engine's [integration guide](docs/engine-integration.md) for how native
-tokens and provider credentials work; push-hub moves the storage, fan-out, and cleanup
-server-side, shared across apps.
+tokens and provider credentials work; push-hub moves the storage, fan-out, and dead-token
+handling server-side, shared across apps.
 
 ## License
 

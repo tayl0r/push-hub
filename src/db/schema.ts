@@ -8,6 +8,8 @@ export const pushTokens = pgTable('push_tokens', {
   platform: text('platform', { enum: ['ios', 'android'] }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'date' }),
+  stoppedAt: timestamp('stopped_at', { withTimezone: true, mode: 'date' }), // null: live. Set: dead, so no send uses it
+  stoppedReason: text('stopped_reason'),                                    // the provider's reason, e.g. Unregistered
 }, (t) => [
   unique('push_tokens_app_token_unique').on(t.appSlug, t.token),
   index('push_tokens_app_user_idx').on(t.appSlug, t.userId),
