@@ -1,4 +1,4 @@
-// What the error of a failed query holds: it goes to the log as it is, so a private value in it is a leak.
+// A failed query's error is logged as it is, so a private value on it is a leak.
 import { inspect } from 'node:util'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { describe, it, expect, vi } from 'vitest'

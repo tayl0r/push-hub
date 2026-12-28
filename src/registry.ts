@@ -80,7 +80,7 @@ export class TenantRegistry implements TenantLookup {
         .onConflictDoNothing({ target: tenants.slug }).returning({ slug: tenants.slug }), { slug: input.slug })
       if (!inserted.length) throw new SlugTaken(input.slug)
     } catch (err) {
-      await engine.close().catch(() => {}) // don't leak the engine we built if the insert failed or the slug is taken
+      await engine.close().catch(() => {}) // don't leak the engine
       throw err
     }
     this.byHash.set(apiKeyHash, { slug: input.slug, apiKeyHash, engine }) // map updated only after commit

@@ -129,10 +129,9 @@ export function recordSend(status: string, provider: string): void {
 }
 
 /**
- * Wrap a DB call: count it in-flight, time it, and observe duration on BOTH
- * success and throw (slow-then-failing queries are the ones worth seeing).
- * A failed query is rethrown as its SQL and its cause, since drizzle's own error quotes every value the query binds
- * (device tokens, provider credentials). `loggable` names the ones that are safe to log, and they go on the error.
+ * Wrap a DB call with the in-flight gauge and a duration that counts failures too (slow-then-failing queries matter).
+ * Drizzle's error quotes every bound value (device tokens, provider credentials), so a failed query is rethrown as its
+ * SQL and cause, plus `loggable`: the values that are safe to log.
  */
 export async function dbTimed<T>(operation: DbOperation, fn: () => Promise<T>, loggable: Record<string, unknown> = {}): Promise<T> {
   dbQueriesInFlight.inc()

@@ -24,9 +24,8 @@ export function initSentry(dsn: string): boolean {
 }
 
 /**
- * An event's request keeps its method, its URL without query or fragment, and KEPT_HEADERS. A query run outside
- * dbTimed fails with drizzle's own error, whose message ends with the query's parameters: they're cut, and so is the
- * stack, which repeats the message (Sentry parses any line holding "at " as a frame). The SQL still names the query.
+ * A query run outside dbTimed fails with drizzle's error, whose message ends with the query's parameters. Cut them, and
+ * the stack, which repeats the message (Sentry parses any line holding "at " as a frame).
  */
 export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   const r = event.request

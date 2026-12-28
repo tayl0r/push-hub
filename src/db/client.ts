@@ -4,7 +4,6 @@ import { env } from '../env.js'
 import * as schema from './schema.js'
 
 const client = postgres(env.DATABASE_URL)
-// Every query call-site must be wrapped in dbTimed(operation, …): it times the query, and keeps the query's values out of a
-// failure's error. See src/metrics.ts (no driver-level hook exists for either).
+// Wrap every query call-site in dbTimed (no driver-level hook exists): it times the query and keeps its values out of errors.
 export const db = drizzle(client, { schema })
 export { schema }

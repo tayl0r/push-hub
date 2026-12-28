@@ -11,7 +11,7 @@ export function testDb() {
   return db
 }
 
-// A database nothing listens on, so every query through it fails. Call it at a test file's top level, like testDb.
+// A database whose every query fails. Call it at a test file's top level, like testDb.
 export function deadDb() {
   const db = drizzle(postgres('postgres://x:x@127.0.0.1:1/x', { max: 1, connect_timeout: 2, backoff: () => 0 }))
   afterAll(() => db.$client.end())
