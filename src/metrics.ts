@@ -1,4 +1,5 @@
 import http from 'node:http'
+import { DrizzleQueryError } from 'drizzle-orm'
 import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from 'prom-client'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 
@@ -130,13 +131,17 @@ export function recordSend(status: string, provider: string): void {
 /**
  * Wrap a DB call: count it in-flight, time it, and observe duration on BOTH
  * success and throw (slow-then-failing queries are the ones worth seeing).
- * Rethrows the original error unchanged.
+ * A failed query is rethrown as its SQL and its cause, since drizzle's own error quotes every value the query binds
+ * (device tokens, provider credentials). `loggable` names the ones that are safe to log, and they go on the error.
  */
-export async function dbTimed<T>(operation: DbOperation, fn: () => Promise<T>): Promise<T> {
+export async function dbTimed<T>(operation: DbOperation, fn: () => Promise<T>, loggable: Record<string, unknown> = {}): Promise<T> {
   dbQueriesInFlight.inc()
   const end = dbQueryDuration.startTimer({ operation })
   try {
     return await fn()
+  } catch (err) {
+    if (err instanceof DrizzleQueryError) throw Object.assign(new Error(`Failed query: ${err.query}`, { cause: err.cause }), loggable)
+    throw err
   } finally {
     end()
     dbQueriesInFlight.dec()

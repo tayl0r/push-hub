@@ -76,7 +76,7 @@ export class TenantRegistry implements TenantLookup {
     const credsEncrypted = encrypt(this.credKey, JSON.stringify(creds))
     const engine = this.buildOrThrow(creds)                           // engine built last — nothing throwing sits between this and the teardown try
     try {
-      await dbTimed('tenant_insert', () => this.db.insert(tenants).values({ slug: input.slug, apiKeyHash, credsEncrypted }))
+      await dbTimed('tenant_insert', () => this.db.insert(tenants).values({ slug: input.slug, apiKeyHash, credsEncrypted }), { slug: input.slug })
     } catch (err) {
       await engine.close().catch(() => {})                       // don't leak the engine we built if the insert failed (e.g. a taken slug)
       if (isUniqueViolation(err)) throw new SlugTaken(input.slug) // any 23505 on insert = taken slug
@@ -124,7 +124,5 @@ export class TenantRegistry implements TenantLookup {
 }
 
 function isUniqueViolation(err: unknown): boolean {
-  // postgres-js surfaces the raw PostgresError with `.code`; a future drizzle bump (≥0.44) may wrap it under `.cause`.
-  const code = (err as any)?.code ?? (err as any)?.cause?.code
-  return code === '23505'
+  return (err as any)?.cause?.code === '23505' // dbTimed's error for a failed query has Postgres's own as its cause
 }

@@ -33,6 +33,9 @@ Upserts on `(tenant, token)`. If that device is already registered for this tena
 (e.g. it's re-registering under a new signed-in user), its `userId` is reassigned —
 so within a tenant a device only ever maps to one current user.
 
+`userId` is your own id for the user. Send an opaque id, never an email or a name, because push-hub logs it when a
+query fails.
+
 ### `DELETE /v1/tokens` — unregister a device (e.g. on sign-out)
 
 ```jsonc
@@ -67,8 +70,8 @@ so within a tenant a device only ever maps to one current user.
 
 `to` expands to every device registered for those users in this tenant. A multi-device
 user yields one ticket per device (all carrying the same `userId`). Any token a provider
-reports dead is deleted server-side in the same request — callers never have to manage
-token lifecycle themselves.
+reports dead is deleted server-side in the same request, or by the next send to that user if
+that delete fails — callers never have to manage token lifecycle themselves.
 
 **Read the tickets, not the status code.** `/v1/send` returns `200` whenever push-hub produced
 a per-target outcome for the request — including when some targets failed. A provider
@@ -78,8 +81,9 @@ tenant has not configured yet both come back as `200` with `error` tickets carry
 never discards the other provider's delivered results, and dead tokens in the same batch are
 still cleaned up. Fix a configuration fault with a credentials update
 ([Fixing bad credentials](#fixing-bad-credentials)). A `5xx` from `/v1/send`
-means push-hub itself failed (database unavailable, an unexpected engine defect) and
-carries no tickets at all.
+means push-hub itself failed, and carries no tickets at all. `internal error` means it failed
+before sending (database unavailable, say), so nothing went out. After `send failed` (an
+unexpected engine defect), push-hub can't say what went out.
 
 ## Running it locally
 

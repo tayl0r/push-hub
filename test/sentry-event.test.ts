@@ -7,19 +7,17 @@ import type { AddressInfo } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { sql } from 'drizzle-orm'
-import { drizzle } from 'drizzle-orm/postgres-js'
-import postgres from 'postgres'
 import * as Sentry from '@sentry/node'
 import type { FastifyInstance } from 'fastify'
 import { initSentry } from '../src/sentry.js'
 import { buildApp } from '../src/app.js'
 import { TenantRegistry } from '../src/registry.js'
 import type { SendResult } from '../src/engine/types.js'
-import { testDb } from './helpers/db.js'
+import { pushTokens } from '../src/db/schema.js'
+import { deadDb, testDb } from './helpers/db.js'
 
 const db = testDb()
-// A database nothing listens on, so every query through it fails: drizzle's error quotes the query's parameters.
-const deadDb = drizzle(postgres('postgres://x:x@127.0.0.1:1/x', { max: 1, connect_timeout: 2 }))
+const dead = deadDb()
 const enrollKey = `enroll-${randomBytes(8).toString('hex')}` // built at runtime: Sentry's context lines quote source lines
 
 async function listen(server: http.Server): Promise<string> {
@@ -66,7 +64,7 @@ beforeAll(async () => {
   Sentry.setupFastifyErrorHandler(app)
   base = await app.listen({ port: 0, host: '127.0.0.1' })
   // The same tenants, with every data-plane query failing.
-  deadApp = buildApp({ db: deadDb, registry, enrollKey })
+  deadApp = buildApp({ db: dead, registry, enrollKey })
   Sentry.setupFastifyErrorHandler(deadApp)
   deadBase = await deadApp.listen({ port: 0, host: '127.0.0.1' })
 })
@@ -75,7 +73,6 @@ afterAll(async () => {
   await Sentry.close()
   await app.close()
   await deadApp.close()
-  await deadDb.$client.end()
   glitchtip.close()
   apns.close()
 })
@@ -142,7 +139,10 @@ describe('the events GlitchTip receives', () => {
     for (const s of [apiKey, cookie, query, deviceToken]) expect(sent).not.toContain(s)
   })
 
-  it("a failed query: the SQL, but not its parameters (a device token and a user id)", async () => {
+  const sentEvents = (): Sentry.ErrorEvent[] =>
+    envelopes.flatMap((e) => e.split('\n')).filter((line) => line.includes('"exception":{')).map((line) => JSON.parse(line))
+
+  it('a failed query: once, with its SQL and stack, but no device token or user id', async () => {
     const reg = await fetch(`${base}/v1/tenants`, {
       method: 'POST', headers: { authorization: `Bearer ${enrollKey}`, 'content-type': 'application/json' },
       body: JSON.stringify({ slug: 'my-app', fcm: { projectId: 'p', clientEmail: 'e', privateKey: 'k' } }),
@@ -150,10 +150,8 @@ describe('the events GlitchTip receives', () => {
     const { apiKey } = await reg.json() as { apiKey: string }
     await Sentry.flush(5000)
     envelopes = []
-    recorded.length = 0
 
-    // A user id holding "at ": Sentry parses that line of the error's stack as a frame, so the stack must go too.
-    const deviceToken = secret('device'), userId = secret('user at home')
+    const deviceToken = secret('device'), userId = secret('user')
     const res = await fetch(`${deadBase}/v1/tokens`, {
       method: 'POST', headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
       body: JSON.stringify({ userId, token: deviceToken, platform: 'ios' }),
@@ -161,12 +159,24 @@ describe('the events GlitchTip receives', () => {
     expect(res.status).toBe(500)
     expect(await Sentry.flush(5000)).toBe(true)
 
-    expect(JSON.stringify(recorded[0]?.exception)).toContain(deviceToken) // recorded, so the scrub is what cuts it
+    const events = sentEvents()
+    expect(events).toHaveLength(1)
+    const query = events[0].exception!.values!.find((ex) => ex.value?.startsWith('Failed query: insert into "push_tokens"'))
+    expect(query?.stacktrace?.frames?.map((f) => f.function)).toContain('registerToken')
+    for (const s of [apiKey, deviceToken, userId]) expect(envelopes.join('\n')).not.toContain(s)
+  })
 
+  it("a query outside dbTimed: the SQL, but not its parameters, nor the stack that repeats them", async () => {
+    // A user id holding "at ": Sentry parses that line of the error's stack as a frame, so the stack must go too.
+    const deviceToken = secret('device'), userId = secret('user at home')
+    const err = await dead.insert(pushTokens).values({ appSlug: 'my-app', userId, token: deviceToken, platform: 'ios' }).then(() => undefined, (e) => e)
+    Sentry.captureException(err)
+    expect(await Sentry.flush(5000)).toBe(true)
+
+    expect(JSON.stringify(recorded[0]?.exception)).toContain(deviceToken) // recorded, so the scrub is what cuts it
     const sent = envelopes.join('\n')
     expect(sent).toContain('Failed query: insert into \\"push_tokens\\"')
-    expect(sent).toContain('params: [redacted]')
-    for (const s of [apiKey, deviceToken, userId]) expect(sent).not.toContain(s)
+    for (const s of [deviceToken, userId]) expect(sent).not.toContain(s)
   })
 
   it('drops an event whose scrub throws, rather than sending it unscrubbed', () => {

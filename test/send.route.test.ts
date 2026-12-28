@@ -76,6 +76,25 @@ describe('POST /v1/send', () => {
     expect((await tokensForUsers(db, 'team-comm', ['u1'])).map(r => r.token)).toEqual(['live'])
   })
 
+  it('still answers 200 with the tickets when the dead-token cleanup fails, logging and reporting it once', async () => {
+    await registerToken(db, 'team-comm', 'u1', 'dead', 'android')
+    await registerToken(db, 'team-comm', 'u1', 'live', 'android')
+    engine.send.mockImplementationOnce(async ({ tokens }: any) => tokens.map((t: any) =>
+      t.token === 'dead' ? { ...t, status: 'invalid', error: 'UNREGISTERED' } : { ...t, status: 'delivered' }))
+    const failure = new Error('db down')
+    vi.spyOn(db, 'delete').mockImplementationOnce(() => { throw failure })
+
+    const res = await inject({ to: 'u1', title: 'x', body: 'y' })
+    expect(res.statusCode).toBe(200)
+    expect(res.json().data).toEqual(expect.arrayContaining([
+      { userId: 'u1', status: 'error', error: 'UNREGISTERED' }, { userId: 'u1', status: 'ok' },
+    ]))
+    expect(log.error).toHaveBeenCalledTimes(1)
+    expect(log.error).toHaveBeenCalledWith({ err: failure, tenant: 'team-comm' }, expect.any(String))
+    expect(captureException).toHaveBeenCalledTimes(1)
+    expect(captureException).toHaveBeenCalledWith(failure, { tags: { tenant: 'team-comm' } })
+  })
+
   it('never deletes a foreign-tenant row, even if the engine returns its id as an invalid ref', async () => {
     await registerToken(db, 'team-comm', 'u1', 'live', 'android')
     await registerToken(db, 'setpiece', 'u9', 'foreign', 'android')
