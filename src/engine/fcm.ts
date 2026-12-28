@@ -70,8 +70,7 @@ export class FcmTransport {
         await retryTransient(attempt, (e) => e instanceof FcmError && e.classification.kind === 'transient')
         return { ref: target.ref, token: target.token, provider: 'fcm', status: 'delivered' }
       },
-      // Every per-target throw becomes exactly one TransportResult here — including accessToken()'s
-      // `no access token` FcmError, which is raised inside `attempt` and classified `config`.
+      // Every per-target throw becomes exactly one TransportResult here, accessToken()'s included.
       (target, e): TransportResult => {
         const c = e instanceof FcmError ? e.classification : { kind: 'failed' as const }
         const reason = e instanceof Error ? e.message : String(e)

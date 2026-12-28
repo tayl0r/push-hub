@@ -52,9 +52,8 @@ export class ApnsTransport {
         )
         return { ref: target.ref, token: target.token, provider: 'apns', status: 'delivered' }
       },
-      // Every per-target throw — classified provider error, network failure, or a future bug in
-      // the callback — becomes exactly one TransportResult here. A config fault is reported as a
-      // `config` result, never a throw: loudness lives on the observability plane (see #11).
+      // Every per-target throw, a callback bug included, becomes exactly one TransportResult here.
+      // Even a config fault is a result, never a throw (#11).
       (target, e): TransportResult => {
         const c = e instanceof ApnsError ? classifyApns(e.statusCode, e.reason) : { kind: 'failed' as const }
         const reason = e instanceof ApnsError ? e.reason : e instanceof Error ? e.message : String(e)

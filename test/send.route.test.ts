@@ -77,7 +77,7 @@ describe('POST /v1/send', () => {
     await inject({ to: 'u1', title: 'x', body: 'y' })
     expect((await tokensForUsers(db, 'team-comm', ['u1'])).map(r => r.token)).toEqual(['live'])
     const [stopped] = await db.select().from(pushTokens).where(eq(pushTokens.id, dead.id))
-    expect(stopped.stoppedReason).toBe('UNREGISTERED') // the only record of why
+    expect(stopped.stoppedReason).toBe('UNREGISTERED')
   })
 
   it('leaves a token live when it is registered again while the send that found it dead is out', async () => {
@@ -212,7 +212,6 @@ describe('POST /v1/send', () => {
     expect(data[1]).toEqual({ userId: 'u1', status: 'ok' })
     expect(data[0]).toEqual({ userId: 'u1', status: 'error', error: 'ExpiredProviderToken' })
 
-    // the dead token is stopped; the config one is STILL LIVE — the property the old `throw` protected
     const after = (await tokensForUsers(db, 'team-comm', ['u1'])).map(r => r.token).sort()
     expect(after).toEqual(['and-live', 'ios-tok'])
 
@@ -240,7 +239,7 @@ describe('POST /v1/send', () => {
     expect(captureException.mock.calls[0][1]).toMatchObject({
       tags: { tenant: 'team-comm', providers: 'apns' },
       extra: { failed: 2, total: 2 },
-      fingerprint: ['{{ default }}', 'team-comm', '2026-03-05'], // what makes GlitchTip post it to Slack once a day per app
+      fingerprint: ['{{ default }}', 'team-comm', '2026-03-05'],
     })
     expect(log.error).toHaveBeenCalledWith(
       { providers: ['apns'], reasons: ['ExpiredProviderToken'], failed: 2, total: 2 },

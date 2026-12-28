@@ -4,10 +4,8 @@ import type { PushTarget, SendResult, SendStatus } from './types.js'
 // Only runTransport (index.ts) can tell which, so it turns each into `invalid` or `config`.
 export type Classification = { kind: 'invalid' | 'mismatch' | 'transient' | 'failed' | 'config' }
 
-/** What a transport returns to runTransport: a SendResult that may still be a mismatch. */
 export type TransportResult = Omit<SendResult, 'status'> & { status: SendStatus | 'mismatch' }
 
-/** The result for a target whose send threw. */
 export function undelivered({ ref, token, provider }: PushTarget, { kind }: Classification, error: string): TransportResult {
   const result = { ref, token, provider, error }
   if (kind === 'transient' || kind === 'failed') return { ...result, status: 'failed', retryable: kind === 'transient' }

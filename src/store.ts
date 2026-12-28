@@ -25,7 +25,7 @@ export async function removeToken(db: Db, appSlug: string, token: string): Promi
   return deleted.length
 }
 
-/** The users' live tokens. A stopped one is never sent to. */
+/** Live tokens only. */
 export async function tokensForUsers(db: Db, appSlug: string, userIds: string[]): Promise<Array<{ id: string; token: string; platform: 'ios' | 'android'; userId: string }>> {
   if (userIds.length === 0) return []
   return dbTimed('tokens_for_users', () =>
@@ -35,8 +35,8 @@ export async function tokensForUsers(db: Db, appSlug: string, userIds: string[])
 }
 
 /**
- * Stops the tokens a send found dead. Stopped, never deleted: a provider's dead answer can be wrong, and only the app can
- * bring a deleted token back. A token registered after `sentAt` stays live, since that's newer than the answer.
+ * Never delete instead: a provider's dead answer can be wrong, and only the app can bring a deleted token back.
+ * A token registered after `sentAt` stays live: that's newer than the answer.
  */
 export async function stopByIds(db: Db, appSlug: string, dead: Array<{ id: string; reason: string }>, sentAt: Date): Promise<void> {
   for (const reason of new Set(dead.map(d => d.reason))) {
@@ -48,10 +48,8 @@ export async function stopByIds(db: Db, appSlug: string, dead: Array<{ id: strin
   }
 }
 
-// Scrape-only count of live tokens for the push_tokens gauge — deliberately NOT dbTimed-wrapped (it is
-// scrape-driven, not request work, and would pollute query-duration percentiles). Uses
-// drizzle count(): it emits count(*) and maps the value with Number, sidestepping two
-// postgres-js footguns (int8 arrives as a string; RowList carries its own .count metadata).
+// Live tokens, for the push_tokens gauge. Not dbTimed: it's scrape-driven and would pollute query-duration percentiles.
+// drizzle's count() avoids two postgres-js footguns: int8 arrives as a string, and RowList has its own .count.
 export async function countTokens(db: Db): Promise<number> {
   const [row] = await db.select({ n: count() }).from(pushTokens).where(isNull(pushTokens.stoppedAt))
   return Number(row.n)

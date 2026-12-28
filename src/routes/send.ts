@@ -76,8 +76,7 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
     }
     reportFault('config', ProviderConfigError, 'config fault',
       'push-hub: provider configuration fault — tenant credentials need fixing',
-      // Each fault opens a new GlitchTip issue per app and UTC day: an issue posts to Slack only once, so a shared one would
-      // hide the next app's fault, or the next day's.
+      // A GlitchTip issue posts to Slack only once, so group by app and UTC day too, or one issue hides later faults.
       ['{{ default }}', req.tenant.slug, sentAt.toISOString().slice(0, 10)])
     reportFault('error', PushTransportDefect, 'transport defect',
       'push-hub: transport defect — backstop produced error results (push-hub bug, not tenant config)')
