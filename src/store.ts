@@ -10,7 +10,7 @@ export async function registerToken(db: Db, appSlug: string, userId: string, tok
       .values({ appSlug, userId, token, platform, lastSeenAt: new Date() })
       // conflict target is the (appSlug, token) unique constraint: a re-register within the same app reassigns the user;
       // the same token string under another app is a separate row (structural tenant isolation, never a cross-tenant evict)
-      .onConflictDoUpdate({ target: [pushTokens.appSlug, pushTokens.token], set: { userId, platform, lastSeenAt: new Date() } }))
+      .onConflictDoUpdate({ target: [pushTokens.appSlug, pushTokens.token], set: { userId, platform, lastSeenAt: new Date() } }), { userId, platform })
 }
 
 export async function removeToken(db: Db, appSlug: string, token: string): Promise<number> {
@@ -26,11 +26,11 @@ export async function tokensForUsers(db: Db, appSlug: string, userIds: string[])
   return dbTimed('tokens_for_users', () =>
     db.select({ id: pushTokens.id, token: pushTokens.token, platform: pushTokens.platform, userId: pushTokens.userId })
       .from(pushTokens)
-      .where(and(eq(pushTokens.appSlug, appSlug), inArray(pushTokens.userId, userIds))))
+      .where(and(eq(pushTokens.appSlug, appSlug), inArray(pushTokens.userId, userIds))), { userIds })
 }
 
 export async function deleteByIds(db: Db, ids: string[]): Promise<void> {
-  if (ids.length) await dbTimed('delete_tokens', () => db.delete(pushTokens).where(inArray(pushTokens.id, ids)))
+  if (ids.length) await dbTimed('delete_tokens', () => db.delete(pushTokens).where(inArray(pushTokens.id, ids)), { rowIds: ids })
 }
 
 // Scrape-only count for the push_tokens gauge — deliberately NOT dbTimed-wrapped (it is

@@ -61,7 +61,7 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
       const providers = distinct(failures.map(r => r.provider))
       const reasons   = distinct(failures.map(r => r.error))
       req.log.error(
-        { tenant: req.tenant.slug, providers, reasons, failed: failures.length, total: results.length },
+        { providers, reasons, failed: failures.length, total: results.length },
         logMsg,
       )
       Sentry.captureException(
@@ -81,7 +81,6 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
     if (unconfigured.length) {
       req.log.warn(
         {
-          tenant: req.tenant.slug,
           providers: distinct(unconfigured.map(r => r.provider)),
           count: unconfigured.length,
           total: results.length,
@@ -93,7 +92,14 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
 
     const rowById = new Map<string | undefined, (typeof rows)[number]>(rows.map(r => [r.id, r]))
     // only delete rows this request actually fetched — deleteByIds is keyed by global PK, so never trust a ref the engine didn't get from us
-    await deleteByIds(deps.db, results.filter(r => r.status === 'invalid' && r.ref && rowById.has(r.ref)).map(r => r.ref!))
+    const dead = results.filter(r => r.status === 'invalid' && r.ref && rowById.has(r.ref)).map(r => r.ref!)
+    try {
+      await deleteByIds(deps.db, dead)
+    } catch (err) {
+      // The pushes are out, so this can't fail the send. The next send to these users reports the tokens dead again.
+      req.log.error({ err }, 'push-hub: dead-token cleanup failed after delivery — tickets still returned')
+      Sentry.captureException(err, { tags: { tenant: req.tenant.slug } })
+    }
 
     const tickets = results.map(r => ({
       userId: rowById.get(r.ref)?.userId,

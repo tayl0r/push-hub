@@ -23,11 +23,6 @@ export function initSentry(dsn: string): boolean {
   return true
 }
 
-/**
- * An event's request keeps its method, its URL without query or fragment, and KEPT_HEADERS. A failed query's
- * message ends with its parameters (device tokens, user ids, encrypted credentials), so they're cut, and so is its
- * stack, which repeats the message (Sentry parses any line holding "at " as a frame). The SQL still names the query.
- */
 export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   const r = event.request
   if (r) {
@@ -37,8 +32,10 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
       headers: Object.fromEntries(Object.entries(r.headers ?? {}).filter(([name]) => KEPT_HEADERS.has(name.toLowerCase()))),
     }
   }
+  // A query run outside dbTimed fails with drizzle's error, whose message ends with the query's parameters. Cut them, and
+  // the stack, which repeats the message (Sentry parses any line holding "at " as a frame).
   for (const ex of event.exception?.values ?? []) {
-    if (!ex.value?.startsWith('Failed query: ')) continue
+    if (!ex.value?.includes('\nparams: ')) continue
     ex.value = ex.value.replace(/\nparams: [\s\S]*$/, '\nparams: [redacted]')
     delete ex.stacktrace
   }

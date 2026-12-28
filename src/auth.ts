@@ -23,6 +23,7 @@ export function requireTenant(lookup: TenantLookup): preHandlerHookHandler {
     const tenant = lookup.byKeyHash(hashKey(key))
     if (!tenant) return reply.code(401).send({ error: 'invalid token' })
     req.tenant = tenant
+    req.log = reply.log = req.log.child({ tenant: tenant.slug }) // reply.log too, so Fastify's "request completed" line also names the tenant
   }
 }
 

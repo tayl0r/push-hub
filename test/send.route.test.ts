@@ -76,6 +76,25 @@ describe('POST /v1/send', () => {
     expect((await tokensForUsers(db, 'team-comm', ['u1'])).map(r => r.token)).toEqual(['live'])
   })
 
+  it('still answers 200 with the tickets when the dead-token cleanup fails, logging and reporting it once', async () => {
+    await registerToken(db, 'team-comm', 'u1', 'dead', 'android')
+    await registerToken(db, 'team-comm', 'u1', 'live', 'android')
+    engine.send.mockImplementationOnce(async ({ tokens }: any) => tokens.map((t: any) =>
+      t.token === 'dead' ? { ...t, status: 'invalid', error: 'UNREGISTERED' } : { ...t, status: 'delivered' }))
+    const failure = new Error('db down')
+    vi.spyOn(db, 'delete').mockImplementationOnce(() => { throw failure })
+
+    const res = await inject({ to: 'u1', title: 'x', body: 'y' })
+    expect(res.statusCode).toBe(200)
+    expect(res.json().data).toEqual(expect.arrayContaining([
+      { userId: 'u1', status: 'error', error: 'UNREGISTERED' }, { userId: 'u1', status: 'ok' },
+    ]))
+    expect(log.error).toHaveBeenCalledTimes(1)
+    expect(log.error).toHaveBeenCalledWith({ err: failure }, expect.any(String))
+    expect(captureException).toHaveBeenCalledTimes(1)
+    expect(captureException).toHaveBeenCalledWith(failure, { tags: { tenant: 'team-comm' } })
+  })
+
   it('never deletes a foreign-tenant row, even if the engine returns its id as an invalid ref', async () => {
     await registerToken(db, 'team-comm', 'u1', 'live', 'android')
     await registerToken(db, 'setpiece', 'u9', 'foreign', 'android')
@@ -207,7 +226,7 @@ describe('POST /v1/send', () => {
       extra: { failed: 2, total: 2 },
     })
     expect(log.error).toHaveBeenCalledWith(
-      { tenant: 'team-comm', providers: ['apns'], reasons: ['ExpiredProviderToken'], failed: 2, total: 2 },
+      { providers: ['apns'], reasons: ['ExpiredProviderToken'], failed: 2, total: 2 },
       'push-hub: provider configuration fault — tenant credentials need fixing',
     )
     expect(await readSeries('push_sends_total', { status: 'config', provider: 'apns' })).toBe(2)
@@ -230,7 +249,7 @@ describe('POST /v1/send', () => {
       extra: { failed: 1, total: 1 },
     })
     expect(log.error).toHaveBeenCalledWith(
-      { tenant: 'team-comm', providers: ['apns'], reasons: ['transport error: boom'], failed: 1, total: 1 },
+      { providers: ['apns'], reasons: ['transport error: boom'], failed: 1, total: 1 },
       'push-hub: transport defect — backstop produced error results (push-hub bug, not tenant config)',
     )
     expect(await readSeries('push_sends_total', { status: 'error', provider: 'apns' })).toBe(1)
@@ -258,7 +277,7 @@ describe('POST /v1/send', () => {
     // the warn is the only signal for an unconfigured provider (no Sentry, by design)
     expect(log.warn).toHaveBeenCalledTimes(1)
     expect(log.warn).toHaveBeenCalledWith(
-      { tenant: 'team-comm', providers: ['fcm'], count: 1, total: 2 },
+      { providers: ['fcm'], count: 1, total: 2 },
       'push-hub: send targeted a provider this tenant has not configured',
     )
   })

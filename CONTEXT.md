@@ -15,6 +15,10 @@ _Avoid_: client, customer, account
 A tenant's permanent identifier, a DNS-1123 label that the first registration claims.
 _Avoid_: tenant id, app id, name
 
+**User id**:
+A tenant's own identifier for one of its users. It must be opaque, never an email or a name, because push-hub logs it.
+_Avoid_: account id, recipient
+
 **Registration**:
 The one-time request that claims a slug with the enroll key and returns the tenant API key.
 _Avoid_: enrollment, signup, onboarding (for the request itself)
@@ -49,6 +53,11 @@ _Avoid_: re-registration, full replacement
 **Key rotation**:
 Giving a tenant a new tenant API key in place of its old one. Its provider credentials don't change.
 _Avoid_: credentials update (that's the provider credentials), key reset
+
+**Private value**:
+A value push-hub never writes to a log, an error answer or an error report: a device token, provider credentials
+(encrypted or not), or one of push-hub's keys or its hash. A user id isn't one, but still stays out of error reports.
+_Avoid_: secret (a device token isn't one), sensitive data
 
 ### Environments
 

@@ -76,10 +76,11 @@ export class TenantRegistry implements TenantLookup {
     const credsEncrypted = encrypt(this.credKey, JSON.stringify(creds))
     const engine = this.buildOrThrow(creds)                           // engine built last — nothing throwing sits between this and the teardown try
     try {
-      await dbTimed('tenant_insert', () => this.db.insert(tenants).values({ slug: input.slug, apiKeyHash, credsEncrypted }))
+      const inserted = await dbTimed<any[]>('tenant_insert', () => this.db.insert(tenants).values({ slug: input.slug, apiKeyHash, credsEncrypted })
+        .onConflictDoNothing({ target: tenants.slug }).returning({ slug: tenants.slug }), { slug: input.slug })
+      if (!inserted.length) throw new SlugTaken(input.slug)
     } catch (err) {
-      await engine.close().catch(() => {})                       // don't leak the engine we built if the insert failed (e.g. a taken slug)
-      if (isUniqueViolation(err)) throw new SlugTaken(input.slug) // any 23505 on insert = taken slug
+      await engine.close().catch(() => {}) // don't leak the engine
       throw err
     }
     this.byHash.set(apiKeyHash, { slug: input.slug, apiKeyHash, engine }) // map updated only after commit
@@ -121,10 +122,4 @@ export class TenantRegistry implements TenantLookup {
       throw new InvalidCreds(err instanceof Error ? err.message : String(err))
     }
   }
-}
-
-function isUniqueViolation(err: unknown): boolean {
-  // postgres-js surfaces the raw PostgresError with `.code`; a future drizzle bump (≥0.44) may wrap it under `.cause`.
-  const code = (err as any)?.code ?? (err as any)?.cause?.code
-  return code === '23505'
 }
