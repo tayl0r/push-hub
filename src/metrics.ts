@@ -23,6 +23,7 @@ export type DbOperation =
   | 'delete_tokens'
   | 'tenants_load'
   | 'tenant_insert'
+  | 'tenant_select'
   | 'tenant_update'
 
 const dbQueryDuration = new Histogram({

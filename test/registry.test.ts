@@ -23,6 +23,7 @@ const buildEngine = vi.fn((cfg: any) => {
 
 const registry = () => new TenantRegistry({ db, credKey, buildEngine })
 const apns = { keyId: 'K', teamId: 'T', bundleId: 'com.x.y', signingKey: 'sk', production: true }
+const fcm = { projectId: 'p', clientEmail: 'e', privateKey: 'k' }
 
 beforeEach(async () => { await db.execute(sql`TRUNCATE TABLE tenants`); buildEngine.mockClear(); engines.length = 0 })
 
@@ -90,7 +91,7 @@ describe('TenantRegistry', () => {
     const oldEngine = before.engine
     const [rowBefore] = await db.select().from(tenants)
 
-    await r.updateCredentials(before, { fcm: { projectId: 'p', clientEmail: 'e', privateKey: 'k' } })
+    await r.updateCredentials(before, { fcm })
 
     const after = r.byKeyHash(hashKey(apiKey))!
     expect(after.engine).not.toBe(oldEngine)                     // map engine swapped
@@ -99,13 +100,36 @@ describe('TenantRegistry', () => {
     expect(rowAfter.credsEncrypted).not.toBe(rowBefore.credsEncrypted) // re-encrypted
   })
 
+  it('updateCredentials fails, naming the restart, when no row has the key (rotated, push-hub not restarted)', async () => {
+    const r = registry()
+    const { apiKey } = await r.register({ slug: 'team-comm', apns })
+    await db.update(tenants).set({ apiKeyHash: hashKey('phk_rotated') })
+    await expect(r.updateCredentials(r.byKeyHash(hashKey(apiKey))!, { fcm })).rejects.toThrow('restart push-hub')
+  })
+
+  it('updateCredentials refuses to overwrite a row another update changed since it was read', async () => {
+    const r = registry()
+    const { apiKey } = await r.register({ slug: 'team-comm', apns })
+    const stale = await db.select().from(tenants)
+    await r.updateCredentials(r.byKeyHash(hashKey(apiKey))!, { fcm })
+    const saved = await db.select().from(tenants)
+    const spy = vi.spyOn(db, 'select').mockImplementationOnce((() => ({ from: () => ({ where: async () => stale }) })) as any)
+
+    await expect(r.updateCredentials(r.byKeyHash(hashKey(apiKey))!, { apns: { ...apns, keyId: 'K2' } })).rejects.toThrow('run it again')
+
+    spy.mockRestore()
+    expect(await db.select().from(tenants)).toEqual(saved)
+    expect(engines[2].close).toHaveBeenCalledTimes(1)                  // the engine it built is torn down
+    expect(r.byKeyHash(hashKey(apiKey))!.engine).toBe(engines[1])      // the first update's engine keeps serving
+  })
+
   it('closes the engine it built when the UPDATE fails, leaving the map entry unchanged (no leak on 500)', async () => {
     const r = registry()
     const { apiKey } = await r.register({ slug: 'team-comm', apns })   // engines[0] — the old engine, stays open
     const before = r.byKeyHash(hashKey(apiKey))!
     const spy = vi.spyOn(db, 'update').mockImplementationOnce(() => { throw new Error('db update boom') })
 
-    await expect(r.updateCredentials(before, { fcm: { projectId: 'p', clientEmail: 'e', privateKey: 'k' } })).rejects.toThrow()
+    await expect(r.updateCredentials(before, { fcm })).rejects.toThrow()
 
     expect(engines[1].close).toHaveBeenCalledTimes(1)                 // the newly built engine is torn down
     expect(engines[0].close).not.toHaveBeenCalled()                   // the old engine keeps serving
@@ -126,12 +150,13 @@ describe('TenantRegistry', () => {
     expect(await readSeries('db_query_duration_seconds_count', { operation: 'tenants_load' })).toBe(1)
   })
 
-  it('times updateCredentials under operation="tenant_update"', async () => {
+  it('times updateCredentials under operation="tenant_select" and "tenant_update"', async () => {
     const r = registry()
     const { apiKey } = await r.register({ slug: 'team-comm', apns })
     const before = r.byKeyHash(hashKey(apiKey))!
     register.resetMetrics()
-    await r.updateCredentials(before, { fcm: { projectId: 'p', clientEmail: 'e', privateKey: 'k' } })
+    await r.updateCredentials(before, { fcm })
+    expect(await readSeries('db_query_duration_seconds_count', { operation: 'tenant_select' })).toBe(1)
     expect(await readSeries('db_query_duration_seconds_count', { operation: 'tenant_update' })).toBe(1)
   })
 })

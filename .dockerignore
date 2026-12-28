@@ -3,4 +3,9 @@ dist
 .git
 *.log
 **/.env
+# keys, as in .gitignore
+**/*.p8
+**/*service-account*.json
+**/*firebase-adminsdk*.json
+**/*.key
 docs

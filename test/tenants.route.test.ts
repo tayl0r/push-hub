@@ -64,9 +64,10 @@ describe('POST /v1/tenants', () => {
     expect((await app.inject({ method: 'POST', url: '/v1/tenants', headers: enroll, payload: { slug: 'dup', apns } })).statusCode).toBe(409)
   })
 
-  it('400 on a bad body or zero providers', async () => {
+  it('400 on a bad body, a misspelt provider or zero providers', async () => {
     const app = await appWith()
     expect((await app.inject({ method: 'POST', url: '/v1/tenants', headers: enroll, payload: { slug: '' } })).statusCode).toBe(400)
+    expect((await app.inject({ method: 'POST', url: '/v1/tenants', headers: enroll, payload: { slug: 'typo', apns, fmc: fcm } })).statusCode).toBe(400)
     expect((await app.inject({ method: 'POST', url: '/v1/tenants', headers: enroll, payload: { slug: 'noprov' } })).statusCode).toBe(400)
   })
 })
@@ -97,55 +98,82 @@ describe('POST /v1/tenants — slug validation (RFC 1123 / DNS-1123 label)', () 
   })
 })
 
-describe('PUT /v1/tenant/credentials', () => {
+describe('PATCH /v1/tenant/credentials', () => {
   async function register(app: any, slug: string, payload: any) {
     const res = await app.inject({ method: 'POST', url: '/v1/tenants', headers: enroll, payload: { slug, ...payload } })
     return res.json().apiKey as string
   }
+  const patch = (app: any, apiKey: string, payload: any) =>
+    app.inject({ method: 'PATCH', url: '/v1/tenant/credentials', headers: { authorization: `Bearer ${apiKey}` }, payload })
+  async function stored(slug: string) {
+    const [row] = await db.select().from(tenants).where(eq(tenants.slug, slug))
+    return JSON.parse(decrypt(credKey, row.credsEncrypted))
+  }
 
-  it('updates its own creds (200) and is a full replacement — dropping a provider', async () => {
+  it('keeps a provider the update leaves out, and answers with what the tenant now has', async () => {
     const app = await appWith()
-    const apiKey = await register(app, 'team-comm', { apns, fcm }) // dual-provider tenant
-    const res = await app.inject({
-      method: 'PUT', url: '/v1/tenant/credentials',
-      headers: { authorization: `Bearer ${apiKey}` },
-      payload: { fcm: { projectId: 'p2', clientEmail: 'e2', privateKey: 'k2' } }, // fcm only
-    })
+    const apiKey = await register(app, 'team-comm', { apns })
+    const res = await patch(app, apiKey, { slug: 'team-comm', fcm })
     expect(res.statusCode).toBe(200)
-    const [row] = await db.select().from(tenants)
-    const stored = JSON.parse(decrypt(credKey, row.credsEncrypted))
-    expect(stored.apns).toBeUndefined() // replacement dropped apns
-    expect(stored.fcm.projectId).toBe('p2')
+    expect(res.json()).toEqual({ slug: 'team-comm', providers: ['apns', 'fcm'] })
+    expect(await stored('team-comm')).toEqual({ apns, fcm })
+  })
+
+  it('replaces a provider block whole, never field by field', async () => {
+    const app = await appWith()
+    const apiKey = await register(app, 'team-comm', { apns, fcm })
+    const partial = { projectId: 'p2', privateKey: 'k2' } // only the real engine refuses an incomplete block
+    expect((await patch(app, apiKey, { slug: 'team-comm', fcm: partial })).statusCode).toBe(200)
+    expect(await stored('team-comm')).toEqual({ apns, fcm: partial })
+  })
+
+  it('drops a provider sent as null', async () => {
+    const app = await appWith()
+    const apiKey = await register(app, 'team-comm', { apns, fcm })
+    const res = await patch(app, apiKey, { slug: 'team-comm', apns: null })
+    expect(res.json()).toEqual({ slug: 'team-comm', providers: ['fcm'] })
+    expect(await stored('team-comm')).toEqual({ fcm })
+  })
+
+  it.each([
+    ["another tenant's slug", { slug: 'other', fcm }, "this key belongs to 'team-comm'"],
+    ['no slug', { fcm }, 'invalid body'],
+    ['neither provider', { slug: 'team-comm' }, 'nothing to change'],
+    ['a misspelt provider beside a real one', { slug: 'team-comm', fcm, apn: apns }, 'invalid body'],
+    ['a provider that is not an object', { slug: 'team-comm', apns: 'x' }, 'invalid body'],
+    ['the last provider dropped', { slug: 'team-comm', apns: null }, 'at least one'],
+  ])('400s %s, and changes nothing', async (_name, payload, error) => {
+    const app = await appWith()
+    const apiKey = await register(app, 'team-comm', { apns })
+    await register(app, 'other', { apns })
+    const res = await patch(app, apiKey, payload)
+    expect(res.statusCode).toBe(400)
+    expect(res.json().error).toContain(error)
+    expect(await stored('team-comm')).toEqual({ apns })
+    expect(await stored('other')).toEqual({ apns })
   })
 
   it('a tenant key only ever updates its own tenant (cross-tenant isolation)', async () => {
     const app = await appWith()
     const keyA = await register(app, 'a', { apns })
     await register(app, 'b', { apns })
-    const [bBefore] = await db.select().from(tenants).where(eq(tenants.slug, 'b'))
-    await app.inject({ method: 'PUT', url: '/v1/tenant/credentials', headers: { authorization: `Bearer ${keyA}` }, payload: { fcm } })
-    const [bAfter] = await db.select().from(tenants).where(eq(tenants.slug, 'b'))
-    expect(bAfter.credsEncrypted).toBe(bBefore.credsEncrypted) // B untouched by A's update
+    expect((await patch(app, keyA, { slug: 'a', fcm })).statusCode).toBe(200)
+    expect(await stored('b')).toEqual({ apns })
   })
 
-  it('400 when the update body has zero providers', async () => {
+  it('409, saying to restart, when the key was rotated and push-hub not restarted', async () => {
     const app = await appWith()
     const apiKey = await register(app, 'team-comm', { apns })
-    const res = await app.inject({ method: 'PUT', url: '/v1/tenant/credentials', headers: { authorization: `Bearer ${apiKey}` }, payload: {} })
-    expect(res.statusCode).toBe(400) // updateCredentials → buildOrThrow rejects zero providers → InvalidCreds → 400
-  })
-
-  it('400s a provider that is not an object, before any update', async () => {
-    const app = await appWith()
-    const apiKey = await register(app, 'team-comm', { apns })
-    const res = await app.inject({ method: 'PUT', url: '/v1/tenant/credentials', headers: { authorization: `Bearer ${apiKey}` }, payload: { apns: 'x' } })
-    expect(res.statusCode).toBe(400)
-    expect(res.json()).toMatchObject({ error: 'invalid body', details: { fieldErrors: { apns: expect.any(Array) } } })
+    await db.update(tenants).set({ apiKeyHash: 'rotated' })
+    const res = await patch(app, apiKey, { slug: 'team-comm', fcm })
+    expect(res.statusCode).toBe(409)
+    expect(res.json().error).toContain('restart push-hub')
   })
 
   it('401 with a wrong or missing tenant key', async () => {
     const app = await appWith()
-    expect((await app.inject({ method: 'PUT', url: '/v1/tenant/credentials', payload: { fcm } })).statusCode).toBe(401)
-    expect((await app.inject({ method: 'PUT', url: '/v1/tenant/credentials', headers: { authorization: 'Bearer nope' }, payload: { fcm } })).statusCode).toBe(401)
+    const payload = { slug: 'team-comm', fcm }
+    expect((await app.inject({ method: 'PATCH', url: '/v1/tenant/credentials', payload })).statusCode).toBe(401)
+    expect((await patch(app, 'nope', payload)).statusCode).toBe(401)
   })
 })

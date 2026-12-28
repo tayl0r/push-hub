@@ -2,7 +2,7 @@
 
 ## Local checks
 
-**Local checks: `pnpm verify`.** It type-checks all the TypeScript, tests included, then runs the build and the vitest suite. Run it before calling a PR ready: no workflow runs on pull requests. The deploy runs the same command before it builds, so a red check stops the deploy. Needs a test Postgres at `TEST_DATABASE_URL`, exported (the tests' database address never comes from `.env`), and the suite migrates it itself. The `register-tenant.sh` test also needs bash, jq ≥ 1.6 and curl on `PATH`. A throwaway Postgres on a random local port, which claims nothing in vps `port-map.md`:
+**Local checks: `pnpm verify`.** It type-checks all the TypeScript, tests included, then runs the build and the vitest suite. Run it before calling a PR ready: no workflow runs on pull requests. The deploy runs the same command before it builds, so a red check stops the deploy. Needs a test Postgres at `TEST_DATABASE_URL`, exported (the tests' database address never comes from `.env`), and the suite migrates it itself. The tenant scripts' test also needs bash, jq ≥ 1.6, curl and openssl on `PATH`. A throwaway Postgres on a random local port, which claims nothing in vps `port-map.md`:
 
 ```bash
 pg=push-hub-test-pg-${PWD##*/}   # one per checkout, so parallel worktrees never share (and TRUNCATE) one DB

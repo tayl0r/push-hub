@@ -76,7 +76,8 @@ configuration fault (expired `.p8`, revoked service account, bad topic) and a pr
 tenant has not configured yet both come back as `200` with `error` tickets carrying the reason
 (`"ExpiredProviderToken"`, `"provider not configured"`), **not** a `500`; a fault on one provider
 never discards the other provider's delivered results, and dead tokens in the same batch are
-still cleaned up. Fix a configuration fault with `PUT /v1/tenant/credentials`. A `5xx` from `/v1/send`
+still cleaned up. Fix a configuration fault with a credentials update
+([Fixing bad credentials](#fixing-bad-credentials)). A `5xx` from `/v1/send`
 means push-hub itself failed (database unavailable, an unexpected engine defect) and
 carries no tickets at all.
 
@@ -121,7 +122,7 @@ from where it's kept rather than typed on the command line, where shell history 
 ```bash
 scripts/register-tenant.sh my-app --env prod --network <docker-net> \
   --p8 AuthKey_XXXX.p8 --key-id <id> --team-id <id> --bundle com.example.myapp --production true \
-  --firebase service-account.json --api-key-out <new file>
+  --firebase service-account.json --api-key-out my-app.key
 ```
 
 The request it sends, for anyone calling the API another way, who must keep the keys out of argv just the same:
@@ -152,21 +153,41 @@ needs push gets its own tenant with `false`.
 
 ### Fixing bad credentials
 
-Because registration only checks shape, the recovery path for wrong creds is a
-tenant-key-authed full replacement (send the complete provider set you want; omitted
-providers are dropped). The `apns` block takes the same fields as at registration, `production` included,
-so this is also how to fix a tenant registered with the wrong `production`:
+Because registration only checks shape, wrong credentials show up at the first send. Fix them, or add or drop a
+provider, with `scripts/update-tenant-credentials.sh`, run where push-hub is reachable. It keeps every key off
+command lines and out of the terminal, takes the provider files as `register-tenant.sh` does, and reads the tenant
+API key from a file, which can be the app's own `.env` (`--help` lists every option):
 
 ```bash
-curl -sX PUT http://push-hub:3000/v1/tenant/credentials \
-  -H "Authorization: Bearer $APP_API_KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{ "apns": { … }, "fcm": { … } }'
-# → 200 { "ok": true }
+# Adds Firebase to an app registered with APNs only.
+scripts/update-tenant-credentials.sh my-app --env prod --network <docker-net> \
+  --api-key-file <the app's .env> --firebase service-account.json
+# ✓ my-app on prod now has: apns, fcm
 ```
 
-A tenant's API key manages **only its own** tenant. Key rotation / deregistration are
-operator actions (`scripts/new-tenant-key.sh` + a container restart).
+A provider the update doesn't name is kept. One it names is replaced whole, so fixing a wrong `production` takes all
+five APNs options again, the `.p8` included. `--drop-apns` or `--drop-fcm` takes a provider away, but never the last one.
+
+Check a new block against the app's build before sending it, since the script's `✓` doesn't. With a wrong bundle id or
+`production`, or a service account from another Firebase project than the build's, the next send gets each of that
+provider's device tokens refused as dead, and push-hub deletes them.
+
+The request it sends, for anyone calling the API another way, who must keep the keys out of argv just the same:
+
+```
+PATCH /v1/tenant/credentials        Authorization: Bearer <tenant API key>
+{ "slug": "my-app",     (required; refused if the key belongs to another tenant)
+  "apns": null,         (null drops a provider, leaving it out keeps it)
+  "fcm":  { … } }       (the same fields as at registration)
+→ 200 { "slug": "my-app", "providers": ["fcm"] }   (what the tenant has now)
+```
+
+A `409` means nothing was saved: another update got there first, or the key was rotated. The error says which to do,
+run it again or restart push-hub.
+
+A tenant's API key manages **only its own** tenant. Key rotation / deregistration are operator actions. To rotate,
+`scripts/new-tenant-key.sh my-app --api-key-out my-app.key` writes the new key only to that new mode-600 file and
+prints its hash and the SQL to apply, and then the container needs a restart.
 
 ## Adopting push-hub in an app
 
