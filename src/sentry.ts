@@ -23,10 +23,6 @@ export function initSentry(dsn: string): boolean {
   return true
 }
 
-/**
- * A query run outside dbTimed fails with drizzle's error, whose message ends with the query's parameters. Cut them, and
- * the stack, which repeats the message (Sentry parses any line holding "at " as a frame).
- */
 export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   const r = event.request
   if (r) {
@@ -36,6 +32,8 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
       headers: Object.fromEntries(Object.entries(r.headers ?? {}).filter(([name]) => KEPT_HEADERS.has(name.toLowerCase()))),
     }
   }
+  // A query run outside dbTimed fails with drizzle's error, whose message ends with the query's parameters. Cut them, and
+  // the stack, which repeats the message (Sentry parses any line holding "at " as a frame).
   for (const ex of event.exception?.values ?? []) {
     if (!ex.value?.includes('\nparams: ')) continue
     ex.value = ex.value.replace(/\nparams: [\s\S]*$/, '\nparams: [redacted]')
