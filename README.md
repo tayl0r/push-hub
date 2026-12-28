@@ -76,7 +76,8 @@ user yields one ticket per device (all carrying the same `userId`). A token a pr
 reports dead is **stopped**, never deleted: push-hub keeps it but sends nothing more to it, so
 later sends give it no ticket, until the app registers it again. Callers never have to track
 dead tokens themselves, but a stopped token stays, with its user id, until `DELETE /v1/tokens`
-deletes it.
+deletes it. So getting no ticket doesn't mean push-hub holds no token: delete a token here before
+your app forgets it.
 
 **Read the tickets, not the status code.** `/v1/send` returns `200` whenever push-hub produced
 a per-target outcome for the request — including when some targets failed. A provider
@@ -191,7 +192,9 @@ channel gets a `ProviderConfigError` naming it, once a day (UTC) per app and fau
 
 Once they have delivered one, the credentials are proven, and a mismatch means a dead token, which push-hub stops. A
 credentials update or a restart starts the proof again. So just after either, one stray token can raise the alert with good
-credentials: if that provider's other sends deliver, change nothing.
+credentials: if that provider's other sends deliver, change nothing. If the app has no other live token there, nothing
+can prove them, and the alert returns each day a send hits the stray. Check the credentials against the app's build, and
+if they match, delete the stray with `DELETE /v1/tokens`.
 
 If tokens were stopped by mistake, an operator can make them live again on push-hub's database (vps `DEPLOY.md` § Run a
 command or a query on a deployment), with the app's slug and when it began. Do it once the credentials are right, or the
