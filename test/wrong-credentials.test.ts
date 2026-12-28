@@ -13,9 +13,9 @@ beforeEach(async () => { await db.execute(sql`TRUNCATE TABLE tenants, push_token
 
 // FCM: the app's build uses the Firebase project `right`, so any other project's service account is refused.
 vi.stubGlobal('fetch', async (url: string) => url.includes('/projects/right/')
-  ? { ok: true, status: 200 }
-  : { ok: false, status: 403, json: async () => ({ error: { status: 'PERMISSION_DENIED', details: [
-      { '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode: 'SENDER_ID_MISMATCH' }] } }) })
+  ? Response.json({})
+  : Response.json({ error: { status: 'PERMISSION_DENIED', details: [
+      { '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode: 'SENDER_ID_MISMATCH' }] } }, { status: 403 }))
 
 it('a credentials update to the wrong Firebase project keeps every phone, and the fix reaches them again', async () => {
   const app = buildApp({ db, registry: new TenantRegistry({ db, credKey: randomBytes(32) }), enrollKey: 'enroll' })

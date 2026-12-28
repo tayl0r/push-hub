@@ -1,6 +1,6 @@
 import { JWT } from 'google-auth-library'
 import type { FcmConfig, PushNotification, PushTarget } from './types.js'
-import { classifyFcm, type Classification, type TransportResult } from './classify.js'
+import { classifyFcm, undelivered, type Classification, type TransportResult } from './classify.js'
 import { mapWithConcurrency, retryTransient } from './concurrency.js'
 
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging'
@@ -75,9 +75,7 @@ export class FcmTransport {
       (target, e): TransportResult => {
         const c = e instanceof FcmError ? e.classification : { kind: 'failed' as const }
         const reason = e instanceof Error ? e.message : String(e)
-        const result = { ref: target.ref, token: target.token, provider: 'fcm' as const, error: reason }
-        if (c.kind === 'transient' || c.kind === 'failed') return { ...result, status: 'failed', retryable: c.kind === 'transient' }
-        return { ...result, status: c.kind }
+        return undelivered(target, c, reason)
       },
     )
   }

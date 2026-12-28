@@ -38,13 +38,13 @@ export async function tokensForUsers(db: Db, appSlug: string, userIds: string[])
  * Stops the tokens a send found dead. Stopped, never deleted: a provider's dead answer can be wrong, and only the app can
  * bring a deleted token back. A token registered after `sentAt` stays live, since that's newer than the answer.
  */
-export async function stopByIds(db: Db, dead: Array<{ id: string; reason: string }>, sentAt: Date): Promise<void> {
+export async function stopByIds(db: Db, appSlug: string, dead: Array<{ id: string; reason: string }>, sentAt: Date): Promise<void> {
   for (const reason of new Set(dead.map(d => d.reason))) {
     const ids = dead.filter(d => d.reason === reason).map(d => d.id)
     await dbTimed('stop_tokens', () =>
       db.update(pushTokens)
         .set({ stoppedAt: new Date(), stoppedReason: reason })
-        .where(and(inArray(pushTokens.id, ids), lte(pushTokens.lastSeenAt, sentAt))), { rowIds: ids })
+        .where(and(eq(pushTokens.appSlug, appSlug), inArray(pushTokens.id, ids), lte(pushTokens.lastSeenAt, sentAt))), { rowIds: ids })
   }
 }
 

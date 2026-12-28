@@ -38,7 +38,7 @@ describe('token store', () => {
   it('a stopped token is kept with its reason, unsent-to and uncounted, until it is registered again', async () => {
     for (const token of ['live', 'dead', 'expired']) await registerToken(db, 'team-comm', 'u1', token, 'ios')
     const idOf = Object.fromEntries((await tokensForUsers(db, 'team-comm', ['u1'])).map(r => [r.token, r.id]))
-    await stopByIds(db, [{ id: idOf.dead, reason: 'Unregistered' }, { id: idOf.expired, reason: 'ExpiredToken' }], new Date())
+    await stopByIds(db, 'team-comm', [{ id: idOf.dead, reason: 'Unregistered' }, { id: idOf.expired, reason: 'ExpiredToken' }], new Date())
 
     expect((await tokensForUsers(db, 'team-comm', ['u1'])).map(r => r.token)).toEqual(['live'])
     expect(await countTokens(db)).toBe(1)
@@ -52,7 +52,7 @@ describe('token store', () => {
   it('removeToken deletes a stopped token too, so a sign-out leaves nothing behind', async () => {
     await registerToken(db, 'team-comm', 'u1', 't1', 'ios')
     const [row] = await tokensForUsers(db, 'team-comm', ['u1'])
-    await stopByIds(db, [{ id: row.id, reason: 'Unregistered' }], new Date())
+    await stopByIds(db, 'team-comm', [{ id: row.id, reason: 'Unregistered' }], new Date())
     expect(await removeToken(db, 'team-comm', 't1')).toBe(1)
     expect(await db.select().from(pushTokens)).toEqual([])
   })

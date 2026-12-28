@@ -1,6 +1,6 @@
 import { ApnsClient, Notification, Priority, PushType, ApnsError } from 'apns2'
 import type { ApnsConfig, PushNotification, PushTarget } from './types.js'
-import { classifyApns, type TransportResult } from './classify.js'
+import { classifyApns, undelivered, type TransportResult } from './classify.js'
 import { mapWithConcurrency, retryTransient } from './concurrency.js'
 
 const CONCURRENCY = 50 // HTTP/2 multiplexes over one connection
@@ -58,9 +58,7 @@ export class ApnsTransport {
       (target, e): TransportResult => {
         const c = e instanceof ApnsError ? classifyApns(e.statusCode, e.reason) : { kind: 'failed' as const }
         const reason = e instanceof ApnsError ? e.reason : e instanceof Error ? e.message : String(e)
-        const result = { ref: target.ref, token: target.token, provider: 'apns' as const, error: reason }
-        if (c.kind === 'transient' || c.kind === 'failed') return { ...result, status: 'failed', retryable: c.kind === 'transient' }
-        return { ...result, status: c.kind }
+        return undelivered(target, c, reason)
       },
     )
   }

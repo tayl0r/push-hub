@@ -1,4 +1,4 @@
-import type { SendResult, SendStatus } from './types.js'
+import type { PushTarget, SendResult, SendStatus } from './types.js'
 
 // mismatch: the provider says this token doesn't belong to these credentials, which can be either one's fault.
 // Only runTransport (index.ts) can tell which, so it turns each into `invalid` or `config`.
@@ -6,6 +6,13 @@ export type Classification = { kind: 'invalid' | 'mismatch' | 'transient' | 'fai
 
 /** What a transport returns to runTransport: a SendResult that may still be a mismatch. */
 export type TransportResult = Omit<SendResult, 'status'> & { status: SendStatus | 'mismatch' }
+
+/** The result for a target whose send threw. */
+export function undelivered({ ref, token, provider }: PushTarget, { kind }: Classification, error: string): TransportResult {
+  const result = { ref, token, provider, error }
+  if (kind === 'transient' || kind === 'failed') return { ...result, status: 'failed', retryable: kind === 'transient' }
+  return { ...result, status: kind }
+}
 
 const APNS_INVALID = new Set(['Unregistered', 'ExpiredToken']) // both 410: Apple says stop until it's registered again
 const APNS_MISMATCH = new Set(['BadDeviceToken', 'DeviceTokenNotForTopic']) // or the tenant's production or bundleId is wrong

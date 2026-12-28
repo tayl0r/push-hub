@@ -96,10 +96,9 @@ export function sendRoutes(app: FastifyInstance, deps: { db: any; registry: Tena
     }
 
     const rowById = new Map<string | undefined, (typeof rows)[number]>(rows.map(r => [r.id, r]))
-    // only stop rows this request actually fetched — stopByIds is keyed by global PK, so never trust a ref the engine didn't get from us
-    const dead = results.filter(r => r.status === 'invalid' && r.ref && rowById.has(r.ref)).map(r => ({ id: r.ref!, reason: r.error ?? r.status }))
+    const dead = results.filter(r => r.status === 'invalid' && r.ref).map(r => ({ id: r.ref!, reason: r.error ?? r.status }))
     try {
-      await stopByIds(deps.db, dead, sentAt)
+      await stopByIds(deps.db, req.tenant.slug, dead, sentAt)
     } catch (err) {
       // The pushes are out, so this can't fail the send. The next send to these users reports the tokens dead again.
       req.log.error({ err }, 'push-hub: stopping dead tokens failed after the send — tickets still returned')

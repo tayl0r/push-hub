@@ -29,7 +29,7 @@ vi.mock('../../src/engine/fcm.js', () => ({
   },
 }))
 
-import { createPushService } from '../../src/engine/index.js'
+import { createPushService, type PushTarget } from '../../src/engine/index.js'
 
 const note = { title: 'T', body: 'B' }
 
@@ -125,7 +125,7 @@ describe('createPushService', () => {
 
   it('a mismatch is a config fault until its own provider has delivered, then a dead token', async () => {
     const push = createPushService({ apns: {} as any, fcm: {} as any })
-    const fcmStatus = async (...tokens: { token: string; provider: 'apns' | 'fcm' }[]) =>
+    const fcmStatus = async (...tokens: PushTarget[]) =>
       (await push.send({ tokens: [{ token: 'mismatch', provider: 'fcm' }, ...tokens], notification: note })).find(r => r.token === 'mismatch')!.status
 
     expect(await fcmStatus({ token: 'ok', provider: 'apns' })).toBe('config') // APNs delivering says nothing about Firebase's credentials

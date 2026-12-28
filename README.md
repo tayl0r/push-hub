@@ -46,8 +46,6 @@ query fails.
 { "ok": true, "deleted": 1 }
 ```
 
-It deletes the token whether push-hub still sends to it or not.
-
 ### `POST /v1/send` — send to one or more users
 
 ```jsonc
@@ -73,11 +71,10 @@ It deletes the token whether push-hub still sends to it or not.
 
 `to` expands to every live device token of those users in this tenant. A multi-device
 user yields one ticket per device (all carrying the same `userId`). A token a provider
-reports dead is **stopped**, never deleted: push-hub keeps it but sends nothing more to it, so
-later sends give it no ticket, until the app registers it again. Callers never have to track
-dead tokens themselves, but a stopped token stays, with its user id, until `DELETE /v1/tokens`
-deletes it. So getting no ticket doesn't mean push-hub holds no token: delete a token here before
-your app forgets it.
+reports dead is **stopped**: push-hub sends nothing more to it, and gives it no ticket, until the
+app registers it again. Callers never have to track dead tokens, but push-hub keeps a stopped one,
+with its user id, until `DELETE /v1/tokens`. So delete a token there before your app forgets it,
+even if it gets no tickets.
 
 **Read the tickets, not the status code.** `/v1/send` returns `200` whenever push-hub produced
 a per-target outcome for the request — including when some targets failed. A provider
