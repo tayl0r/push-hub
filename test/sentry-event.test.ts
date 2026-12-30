@@ -6,14 +6,16 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import * as Sentry from '@sentry/node'
-import type { FastifyInstance } from 'fastify'
+import Fastify, { type FastifyInstance } from 'fastify'
 import { initSentry } from '../src/sentry.js'
 import { buildApp } from '../src/app.js'
 import { TenantRegistry } from '../src/registry.js'
 import type { SendResult } from '../src/engine/types.js'
 import { pushTokens } from '../src/db/schema.js'
+import { dbTimed } from '../src/metrics.js'
+import { stopByIds } from '../src/store.js'
 import { deadDb, testDb } from './helpers/db.js'
 
 const db = testDb()
@@ -180,5 +182,41 @@ describe('the events GlitchTip receives', () => {
     const beforeSend = Sentry.getClient()!.getOptions().beforeSend!
     const event: Sentry.ErrorEvent = { type: undefined, request: { get headers(): never { throw new Error('unreadable') } } }
     expect(beforeSend(event, {})).toBeNull()
+  })
+})
+
+describe('a value Postgres repeats in its own error', () => {
+  let line = ''
+  const { log } = Fastify({ logger: { stream: { write: (l: string) => { line = l } } } })
+  const start = secret('start'), middle = secret('middle'), end = secret('end')
+  const failing = (query: SQL) => () => dbTimed('stop_tokens', () => db.execute(query))
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['several lines, one shaped like a stack frame', () => stopByIds(db, 'my-app', [{ id: `${start}\nthen at ${middle}\n${end}`, reason: 'Unregistered' }], new Date())],
+    ['an item of a list', failing(sql`select ${sql.param([start, end])}::uuid[]`)],
+    ['a whole list', failing(sql`select ${sql.param([start, end])}::uuid`)],
+    ['a value that holds another in quotes', failing(sql`select ${middle}::text, ${`${start} "${middle}" ${end}`}::uuid`)],
+  ])('%s: neither the event nor the log has it', async (_name, query) => {
+    const err = await query().catch((e) => e)
+    Sentry.captureException(err)
+    log.error({ err }, 'request failed')
+    expect(await Sentry.flush(5000)).toBe(true)
+
+    const sent = envelopes.join('\n')
+    const { message, stack } = JSON.parse(line).err // not the whole line: stopByIds lists its row ids there on purpose
+    expect(sent).toContain('invalid input syntax for type uuid: \\"[redacted]\\"')
+    expect(message).toMatch(/^Failed query: .*: invalid input syntax for type uuid: "\[redacted\]"$/)
+    expect(stack).toContain('invalid input syntax for type uuid: "[redacted]"')
+    for (const s of [start, middle, end]) for (const text of [sent, message, stack]) expect(text).not.toContain(s)
+  })
+
+  it("the error's other fields, logged when a transaction catches the failure and Postgres's error comes out by itself", async () => {
+    const value = `x${randomBytes(8).toString('hex')}` // one word: Postgres repeats a bad JSON value only up to a `-`
+    const err = await db.transaction(async (tx) => {
+      await dbTimed('stop_tokens', () => tx.execute(sql`select ${value}::json`)).catch(() => {})
+    }).catch((e) => e)
+    log.error({ err }, 'request failed')
+    expect(JSON.parse(line).err).toMatchObject({ type: 'PostgresError', code: '22P02' })
+    expect(line).not.toContain(value)
   })
 })

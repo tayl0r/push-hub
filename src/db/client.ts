@@ -4,6 +4,6 @@ import { env } from '../env.js'
 import * as schema from './schema.js'
 
 const client = postgres(env.DATABASE_URL)
-// Wrap every query call-site in dbTimed (no driver-level hook exists): it times the query and keeps its values out of errors.
+// Wrap every query call-site in dbTimed (drizzle has no public hook for this): it times the query and keeps its values out of errors.
 export const db = drizzle(client, { schema })
 export { schema }

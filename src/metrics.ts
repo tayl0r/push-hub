@@ -1,5 +1,6 @@
 import http from 'node:http'
 import { DrizzleQueryError } from 'drizzle-orm'
+import postgres from 'postgres'
 import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from 'prom-client'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 
@@ -128,10 +129,25 @@ export function recordSend(status: string, provider: string): void {
   pushSendsTotal.labels(status, provider).inc()
 }
 
+/** Postgres can quote a value in its own error (`invalid input syntax for type uuid: "…"`). */
+function redactQuoted(cause: unknown, params: unknown[]): void {
+  if (!(cause instanceof postgres.PostgresError)) return
+  // Each list whole and item by item: Postgres can quote either. The longest first, so a short value quoted inside a
+  // longer one can't spoil its match. Not covered: an item of an array column, whose list drizzle binds as one string.
+  const quoted = [...params, ...params.flat(Infinity)].map((value) => `"${value}"`).sort((a, b) => b.length - a.length)
+  const redact = (text: string) => quoted.reduce((out, value) => out.replaceAll(value, '"[redacted]"'), text)
+  cause.message = redact(cause.message)
+  // Redefined, not assigned: the driver makes `stack` read-only.
+  Object.defineProperty(cause, 'stack', { value: redact(cause.stack ?? '') })
+  // These can repeat a value too (`Key (token)=(…) already exists`).
+  delete cause.detail
+  delete cause.where
+}
+
 /**
  * Wrap a DB call with the in-flight gauge and a duration that counts failures too (slow-then-failing queries matter).
  * Drizzle's error quotes every bound value (device tokens, provider credentials), so a failed query is rethrown as its
- * SQL and cause, plus `loggable`: the values that are safe to log.
+ * SQL and redacted cause, plus `loggable`: the values that are safe to log.
  */
 export async function dbTimed<T>(operation: DbOperation, fn: () => Promise<T>, loggable: Record<string, unknown> = {}): Promise<T> {
   dbQueriesInFlight.inc()
@@ -139,8 +155,9 @@ export async function dbTimed<T>(operation: DbOperation, fn: () => Promise<T>, l
   try {
     return await fn()
   } catch (err) {
-    if (err instanceof DrizzleQueryError) throw Object.assign(new Error(`Failed query: ${err.query}`, { cause: err.cause }), loggable)
-    throw err
+    if (!(err instanceof DrizzleQueryError)) throw err
+    redactQuoted(err.cause, err.params)
+    throw Object.assign(new Error(`Failed query: ${err.query}`, { cause: err.cause }), loggable)
   } finally {
     end()
     dbQueriesInFlight.dec()
