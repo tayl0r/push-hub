@@ -132,8 +132,9 @@ export function recordSend(status: string, provider: string): void {
 /** Postgres can quote a value in its own error (`invalid input syntax for type uuid: "…"`), which the log and Sentry both print. */
 function redactQuoted(cause: unknown, params: unknown[]): void {
   if (!(cause instanceof postgres.PostgresError)) return // a connection error quotes nothing
-  // The longest first: a short value can sit, quoted, inside a longer one, and would spoil its match.
-  const quoted = params.flat(Infinity).map((value) => `"${value}"`).sort((a, b) => b.length - a.length)
+  // A list whole and item by item, since Postgres can quote either. The longest first: a short value can sit, quoted,
+  // inside a longer one, and would spoil its match.
+  const quoted = [...params, ...params.flat(Infinity)].map((value) => `"${value}"`).sort((a, b) => b.length - a.length)
   const redact = (text = '') => quoted.reduce((out, value) => out.replaceAll(value, '"[redacted]"'), text)
   // Redefined, not assigned: the driver makes `stack` read-only.
   Object.defineProperties(cause, { message: { value: redact(cause.message) }, stack: { value: redact(cause.stack) } })

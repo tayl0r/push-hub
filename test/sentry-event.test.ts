@@ -193,6 +193,7 @@ describe('a value Postgres repeats in its own error', () => {
   it.each<[string, () => Promise<unknown>]>([
     ['several lines, one shaped like a stack frame', () => stopByIds(db, 'my-app', [{ id: `${start}\nthen at ${middle}\n${end}`, reason: 'Unregistered' }], new Date())],
     ['an item of a list', () => dbTimed('stop_tokens', () => db.execute(sql`select ${sql.param([start, end])}::uuid[]`))],
+    ['a whole list', () => dbTimed('stop_tokens', () => db.execute(sql`select ${sql.param([start, end])}::uuid`))],
     ['a value that holds another in quotes', () => dbTimed('stop_tokens', () => db.execute(sql`select ${middle}::text, ${`${start} "${middle}" ${end}`}::uuid`))],
   ])('%s: neither the event nor the log has it', async (_name, query) => {
     const err = await query().catch((e) => e)
