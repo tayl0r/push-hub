@@ -6,7 +6,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import * as Sentry from '@sentry/node'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { initSentry } from '../src/sentry.js'
@@ -189,12 +189,13 @@ describe('a value Postgres repeats in its own error', () => {
   let line = '' // the last log line
   const { log } = Fastify({ logger: { stream: { write: (l: string) => { line = l } } } })
   const start = secret('start'), middle = secret('middle'), end = secret('end')
+  const failing = (query: SQL) => () => dbTimed('stop_tokens', () => db.execute(query))
 
   it.each<[string, () => Promise<unknown>]>([
     ['several lines, one shaped like a stack frame', () => stopByIds(db, 'my-app', [{ id: `${start}\nthen at ${middle}\n${end}`, reason: 'Unregistered' }], new Date())],
-    ['an item of a list', () => dbTimed('stop_tokens', () => db.execute(sql`select ${sql.param([start, end])}::uuid[]`))],
-    ['a whole list', () => dbTimed('stop_tokens', () => db.execute(sql`select ${sql.param([start, end])}::uuid`))],
-    ['a value that holds another in quotes', () => dbTimed('stop_tokens', () => db.execute(sql`select ${middle}::text, ${`${start} "${middle}" ${end}`}::uuid`))],
+    ['an item of a list', failing(sql`select ${sql.param([start, end])}::uuid[]`)],
+    ['a whole list', failing(sql`select ${sql.param([start, end])}::uuid`)],
+    ['a value that holds another in quotes', failing(sql`select ${middle}::text, ${`${start} "${middle}" ${end}`}::uuid`)],
   ])('%s: neither the event nor the log has it', async (_name, query) => {
     const err = await query().catch((e) => e)
     Sentry.captureException(err)

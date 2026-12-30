@@ -132,12 +132,13 @@ export function recordSend(status: string, provider: string): void {
 /** Postgres can quote a value in its own error (`invalid input syntax for type uuid: "…"`), which the log and Sentry both print. */
 function redactQuoted(cause: unknown, params: unknown[]): void {
   if (!(cause instanceof postgres.PostgresError)) return // a connection error quotes nothing
-  // A list whole and item by item, since Postgres can quote either. The longest first: a short value can sit, quoted,
-  // inside a longer one, and would spoil its match.
+  // Each list whole and item by item: Postgres can quote either. The longest first, so a short value quoted inside a
+  // longer one can't spoil its match.
   const quoted = [...params, ...params.flat(Infinity)].map((value) => `"${value}"`).sort((a, b) => b.length - a.length)
-  const redact = (text = '') => quoted.reduce((out, value) => out.replaceAll(value, '"[redacted]"'), text)
+  const redact = (text: string) => quoted.reduce((out, value) => out.replaceAll(value, '"[redacted]"'), text)
+  cause.message = redact(cause.message)
   // Redefined, not assigned: the driver makes `stack` read-only.
-  Object.defineProperties(cause, { message: { value: redact(cause.message) }, stack: { value: redact(cause.stack) } })
+  Object.defineProperty(cause, 'stack', { value: redact(cause.stack ?? '') })
   // These can repeat a value too (`Key (token)=(…) already exists`).
   delete cause.detail
   delete cause.where
