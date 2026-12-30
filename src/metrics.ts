@@ -129,9 +129,9 @@ export function recordSend(status: string, provider: string): void {
   pushSendsTotal.labels(status, provider).inc()
 }
 
-/** Postgres can quote a value in its own error (`invalid input syntax for type uuid: "…"`), which the log and Sentry both print. */
+/** Postgres can quote a value in its own error (`invalid input syntax for type uuid: "…"`). */
 function redactQuoted(cause: unknown, params: unknown[]): void {
-  if (!(cause instanceof postgres.PostgresError)) return // a connection error quotes nothing
+  if (!(cause instanceof postgres.PostgresError)) return
   // Each list whole and item by item: Postgres can quote either. The longest first, so a short value quoted inside a
   // longer one can't spoil its match.
   const quoted = [...params, ...params.flat(Infinity)].map((value) => `"${value}"`).sort((a, b) => b.length - a.length)

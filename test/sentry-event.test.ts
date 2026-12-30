@@ -186,7 +186,7 @@ describe('the events GlitchTip receives', () => {
 })
 
 describe('a value Postgres repeats in its own error', () => {
-  let line = '' // the last log line
+  let line = ''
   const { log } = Fastify({ logger: { stream: { write: (l: string) => { line = l } } } })
   const start = secret('start'), middle = secret('middle'), end = secret('end')
   const failing = (query: SQL) => () => dbTimed('stop_tokens', () => db.execute(query))
