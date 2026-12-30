@@ -133,7 +133,7 @@ export function recordSend(status: string, provider: string): void {
 function redactQuoted(cause: unknown, params: unknown[]): void {
   if (!(cause instanceof postgres.PostgresError)) return
   // Each list whole and item by item: Postgres can quote either. The longest first, so a short value quoted inside a
-  // longer one can't spoil its match.
+  // longer one can't spoil its match. Not covered: an item of an array column, whose list drizzle binds as one string.
   const quoted = [...params, ...params.flat(Infinity)].map((value) => `"${value}"`).sort((a, b) => b.length - a.length)
   const redact = (text: string) => quoted.reduce((out, value) => out.replaceAll(value, '"[redacted]"'), text)
   cause.message = redact(cause.message)
