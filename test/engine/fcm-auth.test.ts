@@ -35,7 +35,7 @@ describe('FcmTransport with the real google-auth-library', () => {
       ...await t.send([{ token: 'c', provider: 'fcm' }], note),
     ]
 
-    expect(results.map(r => r.status)).toEqual(['delivered', 'delivered', 'delivered'])
+    expect(results.map(r => r.error ?? r.status)).toEqual(['delivered', 'delivered', 'delivered'])
     expect(tokenFetch).toHaveBeenCalledTimes(1)
     const form = new URLSearchParams(String(tokenFetch.mock.calls[0][1]?.body))
     expect(form.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer')

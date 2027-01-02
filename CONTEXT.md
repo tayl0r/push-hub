@@ -83,6 +83,11 @@ _Avoid_: encryption key, master key
 A tenant's APNs signing key (its `.p8`) and/or Firebase service-account key, which push-hub sends with.
 _Avoid_: certificates, push keys, creds (in prose)
 
+**Provider token**:
+Apple's name for the signed proof of who's sending that goes with every APNs push. push-hub makes it from the tenant's
+APNs signing key and replaces it within the hour.
+_Avoid_: signing token, token (alone)
+
 **Credentials update**:
 A request, made with the tenant API key, that changes a tenant's provider credentials. A provider it names is replaced or
 dropped; one it leaves out is kept.
