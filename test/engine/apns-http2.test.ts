@@ -43,7 +43,7 @@ beforeAll(async () => {
   await once(apple, 'listening')
   const { port } = apple.address() as AddressInfo
   // apns2 fixes the host and port 443. Only the address changes: the certificate is still checked against Apple's host.
-  const connect = tls.connect as (options: tls.ConnectionOptions) => tls.TLSSocket
+  const { connect } = tls
   vi.spyOn(tls, 'connect').mockImplementation(((options: tls.ConnectionOptions) =>
     connect({ ...options, host: '127.0.0.1', port, ca: cert })) as typeof tls.connect)
 })
@@ -55,7 +55,7 @@ const note = { title: 'T', body: 'B' }
 
 function claimsOf(authorization: string | undefined) {
   expect(authorization).toMatch(/^bearer /i)
-  const [header, claims, signature] = authorization!.slice('bearer '.length).split('.') as [string, string, string]
+  const [header, claims, signature] = authorization!.slice('bearer '.length).split('.')
   const decode = (part: string) => JSON.parse(Buffer.from(part, 'base64url').toString())
   expect(decode(header)).toMatchObject({ alg: 'ES256', kid: 'KEY' })
   expect(verify('sha256', Buffer.from(`${header}.${claims}`), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url'))).toBe(true)
@@ -78,14 +78,14 @@ describe('ApnsTransport with the real apns2', () => {
 
       expect(results.map(r => r.error ?? r.status)).toEqual(['delivered', 'delivered', 'delivered'])
       const [first, second, third] = requests
-      expect(first!.headers).toMatchObject({ ':method': 'POST', ':path': '/3/device/a', 'apns-topic': 'com.x.y', 'apns-push-type': 'alert' })
-      expect(first!.headers['apns-priority'] ?? '10').toBe('10') // Apple reads none as 10
-      expect(second!.headers['apns-priority']).toBe('5')
-      expect(JSON.parse(first!.body)).toEqual({ aps: { alert: { title: 'T', body: 'B' }, badge: 3, sound: 'default' }, k: 'v' })
+      expect(first.headers).toMatchObject({ ':method': 'POST', ':path': '/3/device/a', 'apns-topic': 'com.x.y', 'apns-push-type': 'alert' })
+      expect(first.headers['apns-priority'] ?? '10').toBe('10') // Apple reads none as 10
+      expect(second.headers['apns-priority']).toBe('5')
+      expect(JSON.parse(first.body)).toEqual({ aps: { alert: { title: 'T', body: 'B' }, badge: 3, sound: 'default' }, k: 'v' })
 
-      expect(claimsOf(first!.headers.authorization)).toMatchObject({ iss: 'TEAM', iat: 1_800_000_000 })
-      expect(second!.headers.authorization).toBe(first!.headers.authorization) // Apple refuses a token changed too often
-      expect(claimsOf(third!.headers.authorization)).toMatchObject({ iss: 'TEAM', iat: 1_800_003_600 })
+      expect(claimsOf(first.headers.authorization)).toMatchObject({ iss: 'TEAM', iat: 1_800_000_000 })
+      expect(second.headers.authorization).toBe(first.headers.authorization) // Apple refuses a token changed too often
+      expect(claimsOf(third.headers.authorization)).toMatchObject({ iss: 'TEAM', iat: 1_800_003_600 })
     } finally {
       vi.useRealTimers()
     }
