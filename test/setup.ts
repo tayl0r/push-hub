@@ -8,13 +8,13 @@ import { register } from '../src/metrics.js'
 
 beforeEach(() => { register.resetMetrics() })
 
-// No test may leave the machine: a request that misses its stub fails here instead of reaching Apple or Google.
-// Replaced outright, not with vi.spyOn, which a test file's vi.restoreAllMocks() would undo.
+// A request that misses its stub fails here instead of reaching Apple or Google.
+// Not vi.spyOn: a test file's vi.restoreAllMocks() would undo it.
 const { lookup } = dns
 Object.assign(dns, {
   lookup(host: string, ...rest: [any, any]) {
     if (net.isIP(host)) return lookup(host, ...rest)
-    // Through the callback, as a real failure is: some clients (postgres.js) never see a throw, and hang.
+    // Not a throw: some clients (postgres.js) never see one, and hang.
     process.nextTick(rest.at(-1), new Error(`a test looked up ${host}: stub the request, or dial 127.0.0.1`))
   },
 })

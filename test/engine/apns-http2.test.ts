@@ -11,14 +11,13 @@ import tls from 'node:tls'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApnsTransport } from '../../src/engine/apns.js'
 
-// Runs the real apns2, with its signer (fast-jwt) and its HTTP/2 client (undici), against a fake APNs server, so an
-// update to any of them that breaks signing, requests or Apple's errors fails here, not on a real send.
+// The real apns2, fast-jwt and undici against a fake APNs, so an update that breaks sending fails here.
 const HOST = 'api.push.apple.com'
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
 const key = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
 const cert = selfSigned()
 
-// openssl reads the key from a file: /dev/stdin fails on Linux, where Node's pipes are sockets.
+// A key file, not /dev/stdin, which fails on Linux (Node's pipes are sockets).
 function selfSigned() {
   const dir = mkdtempSync(path.join(tmpdir(), 'apns-http2-'))
   try {
@@ -42,7 +41,7 @@ beforeAll(async () => {
   apple.listen(0, '127.0.0.1')
   await once(apple, 'listening')
   const { port } = apple.address() as AddressInfo
-  // apns2 fixes the host and port 443. Only the address changes: the certificate is still checked against Apple's host.
+  // apns2 fixes port 443, so redirect the dial. The certificate is still checked against Apple's host.
   const { connect } = tls
   vi.spyOn(tls, 'connect').mockImplementation(((options: tls.ConnectionOptions) =>
     connect({ ...options, host: '127.0.0.1', port, ca: cert })) as typeof tls.connect)
