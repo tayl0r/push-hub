@@ -13,7 +13,8 @@ beforeEach(() => { register.resetMetrics() })
 const { lookup } = dns
 Object.assign(dns, {
   lookup(host: string, ...rest: [any, any]) {
-    if (!net.isIP(host)) throw new Error(`a test looked up ${host}: stub the request, or dial 127.0.0.1`)
-    return lookup(host, ...rest)
+    if (net.isIP(host)) return lookup(host, ...rest)
+    // Through the callback, as a real failure is: some clients (postgres.js) never see a throw, and hang.
+    process.nextTick(rest.at(-1), new Error(`a test looked up ${host}: stub the request, or dial 127.0.0.1`))
   },
 })
